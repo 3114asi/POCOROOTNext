@@ -630,6 +630,10 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put system gesture_wakeup 1",
         "settings put global ambient_touch_to_wake 1",
         "settings put global ambient_tilt_to_wake 1",
+        # Launcher: disable minus-screen (Google Discover) on swipe right; swipe down -> notification shade
+        "settings put system open_personal_assistant 0",
+        "settings put system switch_personal_assistant none",
+        "settings put system com.miui.home.preferences.launcher_pulldown_gesture pull_down_notification_bar",
         # Control Center QS tiles
         "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
         "settings put system tile_host_edited_by_user 1",
@@ -725,7 +729,7 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             check=False,
         )
 
-    adb_shell(adb_bin, "killall com.android.systemui >/dev/null 2>&1 || true", su=True, check=False)
+    adb_shell(adb_bin, "am force-stop com.miui.home >/dev/null 2>&1 || true; killall com.android.systemui >/dev/null 2>&1 || true", su=True, check=False)
 
     wall_dir = REPO_ROOT / "config" / "wallpaper"
     home_wp = wall_dir / "home.webp"
