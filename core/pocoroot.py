@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import subprocess
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -394,6 +397,42 @@ def cmd_install_userspace(profile: dict[str, Any], codename: str, adb_bin: str) 
         ok(T("susfs_ok"))
 
 
+def _prepare_unattended_ib_zip(src_zip: Path, out_zip: Path) -> Path:
+    """Strip interactive getevent volume prompts and cap key.sh network timeout in Integrity-Box ZIPs."""
+    if not zipfile.is_zipfile(src_zip):
+        return src_zip
+    with zipfile.ZipFile(src_zip, "r") as zin:
+        if "customize.sh" not in zin.namelist():
+            return src_zip
+        raw_cust = zin.read("customize.sh").decode("utf-8", errors="replace")
+        patched_cust = re.sub(
+            r'read -r -t "\$timeout_seconds" line < <\(getevent -ql[^\n]*\)',
+            "false",
+            raw_cust,
+        )
+        patched_cust = patched_cust.replace('sh "$SCRIPT/key.sh"', 'timeout 20 sh "$SCRIPT/key.sh" || true')
+        if patched_cust == raw_cust:
+            return src_zip
+
+        cust_bytes = patched_cust.encode("utf-8")
+        cust_sha = hashlib.sha256(cust_bytes).hexdigest()
+        with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+            for info in zin.infolist():
+                data = zin.read(info.filename)
+                if info.filename == "customize.sh":
+                    data = cust_bytes
+                elif info.filename == "hash":
+                    lines = []
+                    for line in data.decode("utf-8", errors="replace").splitlines():
+                        if line.startswith("customize.sh|"):
+                            lines.append(f"customize.sh|{cust_sha}")
+                        else:
+                            lines.append(line)
+                    data = ("\n".join(lines) + "\n").encode("utf-8")
+                zout.writestr(info, data)
+    return out_zip
+
+
 def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
     verify_adb(adb_bin, profile, expected_codename=codename or None, strict_os=False)
     if not adb_has_root(adb_bin):
@@ -462,8 +501,18 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                 check=False,
             )
 
+        push_zip = zip_path
+        tmp_ib_dir: tempfile.TemporaryDirectory[str] | None = None
+        if mod_id == "integrity-box":
+            tmp_ib_dir = tempfile.TemporaryDirectory()
+            push_zip = _prepare_unattended_ib_zip(zip_path, Path(tmp_ib_dir.name) / zip_path.name)
+
         remote_zip = f"/data/local/tmp/{zip_path.name}"
-        run_cmd([adb_bin, "push", str(zip_path), remote_zip], check=True)
+        try:
+            run_cmd([adb_bin, "push", str(push_zip), remote_zip], check=True)
+        finally:
+            if tmp_ib_dir is not None:
+                tmp_ib_dir.cleanup()
         res = run_cmd(
             [adb_bin, "shell", f"su -c '/data/adb/ksud module install \"{remote_zip}\" </dev/null && rm -f \"{remote_zip}\"'"],
             check=False,

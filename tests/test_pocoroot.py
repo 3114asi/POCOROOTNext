@@ -315,6 +315,24 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     pocoroot.cmd_modules(profile, "onyx", "adb")
 
+    def test_prepare_unattended_ib_zip_removes_getevent_and_caps_key_sh(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "ib.zip"
+            out = Path(tmp) / "ib-out.zip"
+            with zipfile.ZipFile(src, "w") as zf:
+                zf.writestr(
+                    "customize.sh",
+                    'sh "$SCRIPT/key.sh"\nread -r -t "$timeout_seconds" line < <(getevent -ql | awk \'/KEY_VOLUME/ {print; exit}\')\n',
+                )
+                zf.writestr("hash", "customize.sh|deadbeef\n")
+            res = pocoroot._prepare_unattended_ib_zip(src, out)
+            self.assertEqual(res, out)
+            with zipfile.ZipFile(out, "r") as zf:
+                cust = zf.read("customize.sh").decode("utf-8")
+                self.assertNotIn("getevent -ql", cust)
+                self.assertIn('timeout 20 sh "$SCRIPT/key.sh" || true', cust)
+                self.assertNotIn("deadbeef", zf.read("hash").decode("utf-8"))
+
     def test_cmd_settings_pushes_wallpaper_and_ota_scripts(self) -> None:
         profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
         with mock.patch.object(pocoroot, "verify_adb"), \
