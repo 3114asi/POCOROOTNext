@@ -528,6 +528,79 @@ def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *,
         run_cmd([adb_bin, "install", "-r", "--no-incremental", str(apk_path)], check=True)
         ok(T("app_installed", pkg=pkg, file=apk_path.name))
 
+    if not dry_run and adb_has_root(adb_bin):
+        _configure_hyperisland(adb_bin)
+
+
+def _grant_ksu_root(adb_bin: str, pkg: str) -> None:
+    """Grant root (allow_su=true) to a package via ksud profile get/set."""
+    raw = adb_shell(adb_bin, f"/data/adb/ksud profile get {pkg}", su=True, check=False)
+    if not raw or "{" not in raw:
+        return
+    try:
+        d = json.loads(raw[raw.index("{"):])
+    except Exception:
+        return
+    root_sec = d.get("root") or {
+        "use_default": True,
+        "uid": 0,
+        "gid": 0,
+        "groups": [],
+        "capabilities": [],
+        "selinux_domain": "u:r:ksu:s0",
+        "namespace": "inherited",
+        "flags": ["NO_NEW_PRIVS"],
+    }
+    payload = json.dumps({"key": d["key"], "uid": d["uid"], "allow_su": True, "root": root_sec}, ensure_ascii=False)
+    import tempfile  # noqa: PLC0415
+
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json", delete=False) as tf:
+        tf.write(payload)
+        tmp_path = Path(tf.name)
+    try:
+        run_cmd([adb_bin, "push", str(tmp_path), "/data/local/tmp/ksu-profile.json"], check=True)
+        adb_shell(adb_bin, "/data/adb/ksud profile set /data/local/tmp/ksu-profile.json && rm -f /data/local/tmp/ksu-profile.json", su=True, check=False)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+
+def _configure_hyperisland(adb_bin: str) -> None:
+    """Configure HyperIsland Vector scope, KSU root, prefs, and privacy XML."""
+    hi_dir = REPO_ROOT / "config" / "hyperisland"
+    scope_file = hi_dir / "scope.txt"
+    prefs_file = hi_dir / "prefs.xml"
+    privacy_file = hi_dir / "privacy.xml"
+    if not scope_file.is_file():
+        return
+    pkg = "io.github.hyperisland"
+    scope = _read_lines(scope_file)
+    if scope:
+        args = " ".join(f"{p}/0" for p in scope)
+        adb_shell(
+            adb_bin,
+            f"VCLI=/data/adb/modules/zygisk_vector/cli; [ -f \"$VCLI\" ] && sh \"$VCLI\" scope set {pkg} {args} >/dev/null 2>&1 || true",
+            su=True,
+            check=False,
+        )
+    _grant_ksu_root(adb_bin, pkg)
+    if prefs_file.is_file() and privacy_file.is_file():
+        run_cmd([adb_bin, "push", str(prefs_file), "/data/local/tmp/hi-FlutterSharedPreferences.xml"], check=True)
+        run_cmd([adb_bin, "push", str(privacy_file), "/data/local/tmp/hi-HyperIslandPrivacy.xml"], check=True)
+        adb_shell(
+            adb_bin,
+            f"D=/data/data/{pkg}/shared_prefs; mkdir -p \"$D\" && "
+            "cp /data/local/tmp/hi-FlutterSharedPreferences.xml \"$D/FlutterSharedPreferences.xml\" && "
+            "cp /data/local/tmp/hi-HyperIslandPrivacy.xml \"$D/HyperIslandPrivacy.xml\" && "
+            f"U=$(stat -c %u /data/data/{pkg}) && "
+            "chown $U:$U \"$D/FlutterSharedPreferences.xml\" \"$D/HyperIslandPrivacy.xml\" && "
+            "chmod 660 \"$D/FlutterSharedPreferences.xml\" \"$D/HyperIslandPrivacy.xml\" && "
+            "restorecon -R \"$D\" >/dev/null 2>&1 || true; "
+            "rm -f /data/local/tmp/hi-FlutterSharedPreferences.xml /data/local/tmp/hi-HyperIslandPrivacy.xml",
+            su=True,
+            check=False,
+        )
+    ok("HyperIsland configured (Vector scope, KSU root, prefs).")
+
 
 def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
     verify_adb(adb_bin, profile, expected_codename=codename or None, strict_os=False)
@@ -539,7 +612,21 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put global bt_on_boot_safety_volume 0",
         "settings put global personalized_ad_enabled 0",
         "settings put global com.miui.home.setting_recommend_app 0",
-        "settings put system double_click_power_key torch",
+        # Power button: double click -> flashlight (turn_on_torch), long press -> power menu
+        "settings put system double_click_power_key turn_on_torch",
+        "settings put system support_double_press_mode 1",
+        "settings put system long_press_power_key none",
+        # Gestures: double-tap to wake, ambient wake
+        "settings put secure double_tap_to_wake 1",
+        "settings put secure double_tap_to_sleep 0",
+        "settings put secure wake_gesture_enabled 0",
+        "settings put system gesture_wakeup 1",
+        "settings put global ambient_touch_to_wake 1",
+        "settings put global ambient_tilt_to_wake 1",
+        # Control Center QS tiles
+        "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
+        "settings put system tile_host_edited_by_user 1",
+        # Suppress PermissionController background location & Safety Center reminders
         "cmd device_config override privacy bg_location_check_is_enabled false",
         "cmd device_config override privacy safety_center_notifications_enabled false",
         "am force-stop com.google.android.permissioncontroller",
@@ -579,6 +666,28 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "mkdir -p /data/adb/boot-completed.d && cp /data/local/tmp/zz-pocoroot-ota-heal.sh /data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh && chmod 755 /data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh && rm -f /data/local/tmp/zz-pocoroot-ota-heal.sh",
             su=True,
         )
+
+    blur_script = REPO_ROOT / "config" / "settings" / "zz-blur.sh"
+    if blur_script.is_file():
+        run_cmd([adb_bin, "push", str(blur_script), "/data/local/tmp/zz-blur.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-blur.sh /data/adb/service.d/zz-blur.sh && chmod 755 /data/adb/service.d/zz-blur.sh && sh /data/adb/service.d/zz-blur.sh && rm -f /data/local/tmp/zz-blur.sh",
+            su=True,
+            check=False,
+        )
+
+    ime_script = REPO_ROOT / "config" / "settings" / "zz-ime-nav-bar.sh"
+    if ime_script.is_file():
+        run_cmd([adb_bin, "push", str(ime_script), "/data/local/tmp/zz-ime-nav-bar.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/boot-completed.d && cp /data/local/tmp/zz-ime-nav-bar.sh /data/adb/boot-completed.d/zz-ime-nav-bar.sh && chmod 755 /data/adb/boot-completed.d/zz-ime-nav-bar.sh && sh /data/adb/boot-completed.d/zz-ime-nav-bar.sh && rm -f /data/local/tmp/zz-ime-nav-bar.sh",
+            su=True,
+            check=False,
+        )
+
+    adb_shell(adb_bin, "killall com.android.systemui >/dev/null 2>&1 || true", su=True, check=False)
 
     wall_dir = REPO_ROOT / "config" / "wallpaper"
     home_wp = wall_dir / "home.webp"

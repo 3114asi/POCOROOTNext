@@ -325,10 +325,15 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             pushed = [c[0][0][2] for c in m_run.call_args_list if len(c[0][0]) >= 3 and c[0][0][1] == "push"]
             self.assertTrue(any("ota-autopatch.sh" in p for p in pushed))
             self.assertTrue(any("ota-heal.sh" in p for p in pushed))
+            self.assertTrue(any("zz-blur.sh" in p for p in pushed))
+            self.assertTrue(any("zz-ime-nav-bar.sh" in p for p in pushed))
             self.assertTrue(any("home.webp" in p for p in pushed))
             self.assertTrue(any("wallpaper_info.xml" in p for p in pushed))
             sh_cmds = [c[0][1] for c in m_sh.call_args_list]
             self.assertTrue(any("/data/system/users/0/wallpaper" in s for s in sh_cmds))
+            self.assertTrue(any("double_click_power_key turn_on_torch" in s for s in sh_cmds))
+            self.assertTrue(any("double_tap_to_wake 1" in s for s in sh_cmds))
+            self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
 
     def test_cmd_detectors_pushes_pif_ksu_and_susfs(self) -> None:
         profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")

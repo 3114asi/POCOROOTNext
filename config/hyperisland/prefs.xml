@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="flutter.pref_app_config_com.android.mms">{&quot;channels&quot;:{&quot;enabled&quot;:[&quot;Channel_Msg_Default1797074900779&quot;,&quot;Channel_Msg_Default1797235805746&quot;],&quot;settings&quot;:{&quot;Channel_Msg_Default1797074900779&quot;:{&quot;island_custom&quot;:&quot;{\&quot;island_left_expr\&quot;:\&quot;${raw_title}\&quot;,\&quot;island_right_expr\&quot;:\&quot;${replace(raw_subtitle, \\\&quot;(?isu)^.*?(?:код подтверждения|код входа|ваш код|otp|verification code)[^0-9]*([0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?)(?![0-9]).*$\\\&quot;, \\\&quot;$1\\\&quot;)}\&quot;}&quot;,&quot;timeout&quot;:&quot;15&quot;},&quot;Channel_Msg_Default1797235805746&quot;:{&quot;island_custom&quot;:&quot;{\&quot;island_left_expr\&quot;:\&quot;${raw_title}\&quot;,\&quot;island_right_expr\&quot;:\&quot;${replace(raw_subtitle, \\\&quot;(?isu)^.*?(?:код подтверждения|код входа|ваш код|код|otp|verification code)[ ]*[:：-]?[ ]*([0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?)(?![0-9]).*$\\\&quot;, \\\&quot;$1\\\&quot;)}\&quot;}&quot;,&quot;timeout&quot;:&quot;30&quot;,&quot;marquee&quot;:&quot;on&quot;}}}}</string>
+    <boolean name="flutter.pref_show_welcome" value="false" />
+    <string name="flutter.pref_generic_whitelist">com.android.mms,ru.oneme.app</string>
+    <boolean name="flutter.pref_keep_island" value="true" />
+    <boolean name="flutter.pref_always_show_focus_outline" value="true" />
+    <boolean name="flutter.pref_keep_island_master_enabled" value="false" />
+    <boolean name="flutter.pref_marquee_feature" value="true" />
+    <boolean name="flutter.pref_onboarding_completed" value="true" />
+    <boolean name="flutter.pref_always_show_island_outline" value="true" />
+    <string name="flutter.pref_app_config_ru.oneme.app">{&quot;channels&quot;:{&quot;settings&quot;:{&quot;ru.oneme.app.dialogs&quot;:{&quot;timeout&quot;:&quot;30&quot;,&quot;island_custom&quot;:&quot;{\&quot;island_left_expr\&quot;:\&quot;${raw_title}\&quot;,\&quot;island_right_expr\&quot;:\&quot;${replace(raw_subtitle, \\\&quot;(?isu)^.*?(?:код подтверждения|код входа|ваш код|код|otp|verification code)[ ]*[:：-]?[ ]*([0-9][0-9][0-9][0-9][0-9]?[0-9]?[0-9]?[0-9]?)(?![0-9]).*$\\\&quot;, \\\&quot;$1\\\&quot;)}\&quot;}&quot;,&quot;marquee&quot;:&quot;on&quot;}},&quot;enabled&quot;:[&quot;ru.oneme.app.dialogs&quot;]}}</string>
+    <string name="flutter.pref_theme_mode">system</string>
+</map>
