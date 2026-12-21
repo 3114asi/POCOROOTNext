@@ -1,0 +1,22 @@
+{
+  "project": "POCOROOTNext",
+  "updatedAt": "2026-12-21",
+  "methods": [
+    {
+      "id": "card_intl",
+      "type": "Bank Card (Mastercard · International)",
+      "label": "International Card",
+      "value": "5324 1030 0026 8490",
+      "raw": "5324103000268490",
+      "note": "For international transfers (outside Russia). Any comfortable amount directly supports new device profiles and HyperOS updates."
+    },
+    {
+      "id": "card_ru",
+      "type": "Банковская карта (МИР · РФ)",
+      "label": "Карта РФ (МИР)",
+      "value": "2204 3206 8152 8073",
+      "raw": "2204320681528073",
+      "note": "Для переводов с российских карт (МИР). Любая сумма — прямой вклад в новые профили устройств и поддержку проекта без рекламы."
+    }
+  ]
+}

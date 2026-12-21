@@ -1,0 +1,7 @@
+{
+  "key": "com.miui.home",
+  "uid": 10053,
+  "stored": true,
+  "allow_su": false,
+  "non_root": { "use_default": false, "umount_modules": false }
+}

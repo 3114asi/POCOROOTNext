@@ -1,0 +1,11 @@
+# sus_path для Kknd Root Detector 3.3 на Infinity X (POCO F7 / onyx).
+#
+# Устанавливается в /data/adb/susfs4ksu/sus_path.txt — применяется
+# boot-completed.sh модуля susfs4ksu на каждой загрузке.
+# Скрывает пути только от app-процессов (init/system_server их видят).
+#
+# Формат: <path> [max_tries]
+
+/system/addon.d/50-lineage.sh
+/system_ext/etc/init/init.lineage-system_ext.rc
+/system/system_ext/etc/init/init.lineage-system_ext.rc

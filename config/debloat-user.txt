@@ -1,0 +1,48 @@
+# HOSF7 debloat (предустановленный preload, не системные)
+# Игры, кино, маркетплейсы, браузеры/сервисы Яндекса, RuStore, WPS и пр.
+cn.wps.moffice_eng
+cn.wps.xiaomi.abroad.lite
+com.block.juggle
+com.block.puzzle.game.hippo.mi
+com.cyber.durakace
+com.fugo.wow
+com.gtsy.annoying.punch.game
+com.jewelsblast.ivygames.Adventure.free
+com.kms.free
+com.logame.eliminateintruder3d
+com.maxim.internal
+com.mi.global.pocobbs
+com.mi.global.shop
+com.mintgames.triplecrush.tile.fun
+com.mintgames.wordtrip
+com.mobilelegends.mi
+com.nebula.mahjongtile
+com.nf.snake
+com.ordinaryjoy.woodblast
+com.proxima.dfm
+com.soulcompany.bubbleshooter.relaxing
+com.sukhavati.gotoplaying.bubble.BubbleShooter.mint
+com.WalkTalk.FlightMaster
+com.yandex.aliceapp
+com.yandex.browser
+com.yandex.preinstallsatellite
+com.yandex.searchapp
+otello.dgis.ru
+ru.cian.main
+ru.dublgis.dgismobile
+ru.ivi.client
+ru.kinopoisk
+ru.more.play
+# ru.vk.store — используется как основной магазин (см. config/unified/debloat.keep)
+ru.yandex.androidkeyboard
+ru.yandex.weatherplugin
+# ru.yandex.yandexmaps — используется пользователем (apps.manifest)
+sg.bigo.live
+# Google: оставляем только Play Маркет (+ GMS/GSF/Gboard как системная необходимость)
+com.google.android.youtube
+com.google.android.apps.walletnfcrel
+com.google.android.apps.nbu.files
+com.google.android.apps.adm
+com.google.android.tts
+# Карусель обоев (lock screen swipe right)
+com.miui.android.fashiongallery

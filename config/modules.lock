@@ -1,0 +1,11 @@
+# POCOROOTNext — Core Root, Zygisk, Play Integrity & UI Module Stack
+# Format: id|version|source|phase|required
+hybrid_mount|6.2.6|github:YuzakiKokuban/Hybrid-Mount|metamodule|1
+zygisksu|1.5.3|github:LSPosed/ZygiskNext|zygisk|1
+zygisk_vector|2.2|github:JingMatrix/Vector|zygisk|1
+hma_oss_zygisk|oss-179|github:frknkrc44/HMA-OSS|zygisk|1
+integrity-box|v53|github:MeowDump/Integrity-Box|ib|1
+keybox-autopilot|v1.0.3|github:3114asi/keybox-autopilot|ib|0
+susfs4ksu|v2.3.0-R28|github:sidex15/susfs4ksu-module|root|1
+vpnhide_kmod|v1.3.1|github:okhsunrog/vpnhide|root|0
+poco_cn_launcher|HOS4|github:3114asi/POCOCNLauncher|launcher|0

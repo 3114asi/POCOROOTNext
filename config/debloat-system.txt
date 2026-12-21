@@ -1,0 +1,97 @@
+# HOSF7 debloat (system apps, HyperOS 3/4 RU + Global / onyx)
+# Удаление: pm uninstall -k --user 0 <pkg>  (обратимо: pm install-existing --user 0 <pkg>)
+# Реклама / аналитика / магазины / «рекомендации»
+# ВАЖНО: com.xiaomi.discover (MIUISystemAppUpdater, «Обновление компонентов»)
+# НЕ удалять — без него не открывается Настройки → Обновление компонентов.
+com.miui.msa.global
+com.xiaomi.mipicks
+com.mi.appfinder
+# com.mi.globalminusscreen перенесён в config/unified/debloat.keep (штатная русская Лента виджетов)
+com.miui.analytics
+com.miui.misightservice
+com.miui.bugreport
+com.miui.miservice
+com.xiaomi.ugd
+com.xiaomi.barrage
+com.xiaomi.glgm
+com.xiaomi.joyose
+com.xiaomi.mtb
+com.bsp.catchlog
+com.miui.cit
+com.jiiov.fingerprint_factorytest
+# Штатный компонент «Мусор» — нужен виджету очистки; не удалять.
+com.miui.qr
+com.miui.vsimcore
+com.xiaomi.payment
+com.miui.yellowpage
+com.miui.phrase
+com.miui.thirdappassistant
+com.miui.touchassistant
+# Браузер / видео / музыка Xiaomi
+com.mi.globalbrowser
+com.miui.videoplayer
+com.miui.player
+com.android.chrome
+# Облако Xiaomi и межdevice-сервисы
+com.miui.cloudbackup
+com.miui.cloudservice
+com.miui.micloudsync
+com.xiaomi.micloud.sdk
+com.milink.service
+com.xiaomi.mi_connect_service
+com.xiaomi.continuity.sdkapp
+com.xiaomi.mirror
+com.miui.mishare.connectivity
+com.xiaomi.hypercomm
+# Facebook / Microsoft
+com.facebook.appmanager
+com.facebook.services
+com.facebook.system
+com.microsoft.appmanager
+com.microsoft.deviceintegrationservice
+com.microsoftsdk.crossdeviceservicebroker
+# Необязательные Google-приложения (восстанавливаемы)
+com.google.android.apps.youtube.music
+com.google.android.apps.bard
+com.google.android.apps.subscriptions.red
+com.google.android.gms.supervision
+com.google.android.videos
+com.google.android.apps.tachyon
+com.google.android.apps.docs
+com.google.android.gm
+com.google.android.apps.maps
+com.google.android.apps.photos
+com.google.android.googlequicksearchbox
+com.google.android.apps.wellbeing
+com.google.android.apps.safetyhub
+com.google.android.projection.gearhead
+com.google.android.hotwordenrollment.okgoogle
+com.google.android.hotwordenrollment.xgoogle
+com.google.android.marvin.talkback
+com.google.android.accessibility.switchaccess
+com.google.android.apps.restore
+com.google.android.feedback
+com.android.hotwordenrollment.okgoogle
+com.android.hotwordenrollment.xgoogle
+com.google.mainline.telemetry
+# Прочее системное «лишнее»
+com.android.egg
+com.android.traceur
+com.android.dreams.basic
+com.android.dreams.phototable
+com.android.printspooler
+com.android.bips
+com.google.android.printservice.recommendation
+com.android.DeviceAsWebcam
+com.android.virtualization.terminal
+com.android.virtualmachine.res
+com.android.microdroid.empty_payload
+com.android.cts.ctsshim
+com.android.cts.priv.ctsshim
+com.android.bookmarkprovider
+com.android.providers.partnerbookmarks
+com.android.musicfx
+# Замена Google Телефон / Google Сообщения / Google Контакты на штатные Xiaomi (com.android.contacts + com.android.mms)
+com.google.android.dialer
+com.google.android.apps.messaging
+com.google.android.contacts

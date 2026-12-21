@@ -1,0 +1,27 @@
+{
+  "id": "POCOF7_HOS4",
+  "device": {
+    "model": "POCO F7",
+    "codename": "onyx",
+    "aliases": ["onyx_global", "onyx_ru"],
+    "soc": "Snapdragon 8s Gen 4"
+  },
+  "os": {
+    "name": "HyperOS 4",
+    "rom_prefix": "OS4.",
+    "rom_tested": "OS4.0.3.0.XOLMIXM",
+    "android": "17",
+    "kernel_base": "6.6.118",
+    "kernel_kmi": "android15-6.6"
+  },
+  "root": {
+    "framework": "KernelSU-Next",
+    "uapi": 6,
+    "susfs": "2.3.0"
+  },
+  "boot": {
+    "flash_partition": "init_boot",
+    "patched_image": "init_boot-POCOF7_HOS4-ksunext-lkm.img",
+    "stock_image": "init_boot.img"
+  }
+}

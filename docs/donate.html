@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Support POCOROOTNext</title>
+<style>
+  :root {
+    --bg: #f3f6fc;
+    --card: #ffffff;
+    --soft: #f8fafc;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --ok: #059669;
+    --ok-soft: #ecfdf5;
+    --warm: #fff7ed;
+    --warm-border: #fed7aa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #eef4ff;
+    color: var(--text);
+    line-height: 1.55;
+    padding: 18px 14px 40px;
+    min-height: 100vh;
+    position: relative;
+  }
+  .hyperos-bg {
+    position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+    background: linear-gradient(155deg, #f3f7ff 0%, #e8f1ff 48%, #f5efff 100%);
+  }
+  .hyperos-orb {
+    position: absolute; border-radius: 50%; filter: blur(60px); will-change: transform;
+  }
+  .orb-1 {
+    width: 78vw; height: 78vw; max-width: 460px; max-height: 460px;
+    top: -16%; left: -14%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.52) 0%, rgba(59, 130, 246, 0.16) 65%, transparent 100%);
+    animation: orbFloat1 15s ease-in-out infinite alternate;
+  }
+  .orb-2 {
+    width: 72vw; height: 72vw; max-width: 420px; max-height: 420px;
+    top: 12%; right: -18%;
+    background: radial-gradient(circle, rgba(139, 92, 246, 0.42) 0%, rgba(99, 102, 241, 0.14) 65%, transparent 100%);
+    animation: orbFloat2 18s ease-in-out infinite alternate;
+  }
+  .orb-3 {
+    width: 70vw; height: 70vw; max-width: 400px; max-height: 400px;
+    bottom: -14%; left: 10%;
+    background: radial-gradient(circle, rgba(244, 114, 182, 0.34) 0%, rgba(251, 146, 60, 0.14) 65%, transparent 100%);
+    animation: orbFloat3 20s ease-in-out infinite alternate;
+  }
+  .orb-4 {
+    width: 55vw; height: 55vw; max-width: 320px; max-height: 320px;
+    top: 42%; left: 22%;
+    background: radial-gradient(circle, rgba(103, 232, 249, 0.36) 0%, transparent 72%);
+    animation: orbFloat4 14s ease-in-out infinite alternate;
+  }
+  @keyframes orbFloat1 {
+    0%   { transform: translate3d(0, 0, 0) scale(1); }
+    100% { transform: translate3d(18%, 22%, 0) scale(1.16); }
+  }
+  @keyframes orbFloat2 {
+    0%   { transform: translate3d(0, 0, 0) scale(1.05); }
+    100% { transform: translate3d(-22%, 18%, 0) scale(0.92); }
+  }
+  @keyframes orbFloat3 {
+    0%   { transform: translate3d(0, 0, 0) scale(0.96); }
+    100% { transform: translate3d(14%, -22%, 0) scale(1.14); }
+  }
+  @keyframes orbFloat4 {
+    0%   { transform: translate3d(-8%, 6%, 0) scale(0.95); }
+    100% { transform: translate3d(14%, -12%, 0) scale(1.18); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hyperos-orb { animation: none; }
+  }
+  .wrap { max-width: 540px; margin: 0 auto; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 16px;
+  }
+  .pill-brand {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--card); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 999px;
+    font-size: 13px; font-weight: 700; color: var(--text);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  }
+  select {
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 6px 10px; font-size: 13px; font-weight: 600; outline: none;
+  }
+
+  .hero {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    border-radius: 20px; padding: 22px 18px; margin-bottom: 14px;
+    box-shadow: 0 10px 30px rgba(37, 99, 235, 0.08);
+    text-align: center;
+  }
+  .hero-badge {
+    display: inline-block; background: var(--ok-soft); color: var(--ok);
+    font-size: 12px; font-weight: 700; padding: 4px 12px;
+    border-radius: 999px; margin-bottom: 10px;
+  }
+  .hero h1 {
+    font-size: 22px; font-weight: 800; letter-spacing: -0.3px;
+    line-height: 1.25; margin-bottom: 8px;
+  }
+  .hero p { font-size: 14px; color: var(--muted); }
+
+  .effort-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin-top: 16px;
+  }
+  .effort-item {
+    background: var(--soft); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 8px; text-align: center;
+  }
+  .effort-icon { font-size: 20px; margin-bottom: 4px; }
+  .effort-text { font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+
+  .card {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    border-radius: 18px; padding: 18px; margin-bottom: 14px;
+    box-shadow: 0 8px 28px rgba(37, 99, 235, 0.06);
+  }
+  .card-title {
+    font-size: 15px; font-weight: 700; margin-bottom: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .sync-tag {
+    font-size: 11px; font-weight: 600; color: var(--ok);
+    background: var(--ok-soft); padding: 2px 8px; border-radius: 999px;
+  }
+
+  .tiers { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .tier {
+    background: var(--soft); border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 10px 12px; cursor: pointer;
+    text-align: left; transition: all .15s ease;
+  }
+  .tier:hover { border-color: #93c5fd; background: var(--accent-soft); }
+  .tier.active {
+    border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+  }
+  .tier-top { font-size: 14px; font-weight: 700; color: var(--text); }
+  .tier-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+  .tier-msg {
+    background: var(--warm); border: 1px solid var(--warm-border);
+    border-radius: 12px; padding: 10px 12px;
+    font-size: 12.5px; color: #9a3412; font-weight: 500;
+  }
+
+  .pay-item {
+    background: var(--soft); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px; margin-bottom: 10px;
+  }
+  .pay-item:last-child { margin-bottom: 0; }
+  .pay-type { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+  .pay-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .pay-val {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 16px; font-weight: 800; color: var(--text);
+    letter-spacing: 0.4px; word-break: break-all;
+  }
+  .btn-copy {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 700;
+    cursor: pointer; flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+    transition: transform .1s ease, background .15s ease;
+  }
+  .btn-copy:active { transform: scale(0.96); }
+  .btn-copy.copied { background: var(--ok); box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25); }
+  .pay-note { font-size: 12px; color: var(--muted); margin-top: 7px; }
+
+  .quote-box {
+    background: var(--accent-soft); border-left: 3.5px solid var(--accent);
+    border-radius: 0 12px 12px 0; padding: 12px 14px;
+    font-size: 13px; color: #1e3a8a; font-style: italic;
+  }
+
+  .footer-note {
+    text-align: center; font-size: 12.5px; color: var(--muted); margin-top: 6px;
+  }
+  .footer-note a { color: var(--accent); font-weight: 600; text-decoration: none; }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px);
+    background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px;
+    font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: all .22s ease; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+<div class="hyperos-bg" aria-hidden="true">
+  <div class="hyperos-orb orb-1"></div>
+  <div class="hyperos-orb orb-2"></div>
+  <div class="hyperos-orb orb-3"></div>
+  <div class="hyperos-orb orb-4"></div>
+</div>
+<div class="wrap">
+  <div class="topbar">
+    <div class="pill-brand">🚀 POCOROOTNext</div>
+    <select id="langSel" aria-label="Language">
+      <option value="en">English</option>
+      <option value="ru">Русский</option>
+      <option value="zh">简体中文</option>
+      <option value="zh_tw">繁體中文</option>
+      <option value="es">Español</option>
+      <option value="pt">Português</option>
+      <option value="id">Bahasa Indonesia</option>
+      <option value="tr">Türkçe</option>
+      <option value="hi">हिन्दी</option>
+      <option value="ar">العربية</option>
+      <option value="vi">Tiếng Việt</option>
+      <option value="th">ไทย</option>
+      <option value="de">Deutsch</option>
+      <option value="fr">Français</option>
+      <option value="it">Italiano</option>
+      <option value="pl">Polski</option>
+      <option value="uk">Українська</option>
+      <option value="ja">日本語</option>
+      <option value="ko">한국어</option>
+      <option value="fa">فارسی</option>
+    </select>
+  </div>
+
+  <div class="hero">
+    <div class="hero-badge" id="t_badge">✨ 100% Free &amp; Ad-Free</div>
+    <h1 id="t_title">Ваш POCO работает как настоящий флагман?</h1>
+    <p id="t_sub">Мы убрали рекламу, вернули плавные анимации HyperOS 4/3 и сделали обновление в 1 клик — бесплатно для каждого.</p>
+    <div class="effort-grid">
+      <div class="effort-item"><div class="effort-icon">🔍</div><div class="effort-text" id="t_e1">Разбор CN прошивок</div></div>
+      <div class="effort-item"><div class="effort-icon">⚡</div><div class="effort-text" id="t_e2">Rust/Flutter и priv-app</div></div>
+      <div class="effort-item"><div class="effort-icon">🌍</div><div class="effort-text" id="t_e3">20 языков и 4 root-менеджера</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span id="t_tier_h">Выберите формат поддержки</span></div>
+    <div class="tiers" id="tiers"></div>
+    <div class="tier-msg" id="tierMsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span id="t_pay_h">💳 Реквизиты для перевода</span>
+      <span class="sync-tag" id="syncTag">● GitHub Sync</span>
+    </div>
+    <div id="methods"></div>
+  </div>
+
+  <div class="card">
+    <div class="quote-box" id="t_quote"></div>
+  </div>
+
+  <div class="footer-note" id="t_footer"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const FALLBACK_DONATE = {
+  methods: [
+    {
+      id: "card_intl",
+      type: "Bank Card (Mastercard · International)",
+      value: "5324 1030 0026 8490",
+      raw: "5324103000268490",
+      note: "For international transfers (outside Russia). Any comfortable amount directly supports HyperOS 4 & 3 updates."
+    },
+    {
+      id: "card_ru",
+      type: "Банковская карта (МИР · РФ)",
+      value: "2204 3206 8152 8073",
+      raw: "2204320681528073",
+      note: "Для переводов с российских карт (МИР). Любая сумма — это прямой вклад в новые релизы HyperOS 4."
+    }
+  ]
+};
+
+const I18N = {
+  ru: {
+    badge: "✨ Без рекламы и подписок",
+    title: "Ваш POCO работает как настоящий флагман?",
+    sub: "Мы убрали рекламу, вернули плавные анимации HyperOS 4/3 и сделали обновление в 1 клик — бесплатно для каждого.",
+    e1: "Разбор CN прошивок", e2: "Rust/Flutter и priv-app", e3: "20 языков и 4 root-менеджера",
+    tierH: "Выберите комфортный вклад",
+    tiers: [
+      ["☕ Чашка кофе", "~150 ₽ / $2", "Спасибо! Даже одна чашка кофе заряжает на выпуск очередного патча без багов."],
+      ["⚡ Ускорение релиза", "~500 ₽ / $5", "Отличный выбор! Вы помогаете быстрее разбирать свежие китайские сборки HyperOS 4."],
+      ["🚀 Топливо проекта", "~1000 ₽ / $10+", "Огромная благодарность! Это покрывает тесты на реальных устройствах и серверные задачи."],
+      ["💎 Любая сумма", "Сколько удобно", "Важна не сумма, а ваше участие. Скопируйте удобный номер карты ниже."]
+    ],
+    payH: "💳 Реквизиты для перевода",
+    copy: "Копировать", copied: "✓ Готово",
+    toast: "Номер карты скопирован — спасибо за поддержку!",
+    quote: "«Даже небольшой перевод — это не просто цифра. Это знак того, что наша работа радует вас на экране каждый день, и лучший стимул выпускать обновления быстрее.»",
+    footer: 'Нет возможности поддержать переводом? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Поставьте ⭐ звезду на GitHub</a> — это тоже огромная помощь!'
+  },
+  en: {
+    badge: "✨ 100% Free & Ad-Free",
+    title: "Does your POCO feel like a true flagship?",
+    sub: "We removed ads, brought back smooth HyperOS 4/3 animations, and built 1-tap OTA updates — free for everyone.",
+    e1: "CN firmware extraction", e2: "Rust/Flutter & priv-app", e3: "20 languages & 4 root managers",
+    tierH: "Choose your contribution",
+    tiers: [
+      ["☕ Buy a Coffee", "~$2", "Thank you! Even a single coffee fuels the next bug-free patch."],
+      ["⚡ Speed Up Updates", "~$5", "Awesome! You help us extract and adapt fresh CN HyperOS 4 builds faster."],
+      ["🚀 Project Fuel", "~$10+", "Huge thanks! This covers real-device testing and build infrastructure."],
+      ["💎 Any Amount", "Whatever feels right", "Every contribution matters. Copy the card number below in one tap."]
+    ],
+    payH: "💳 Payment Details",
+    copy: "Copy", copied: "✓ Copied",
+    toast: "Card number copied — thank you for your support!",
+    quote: "\"Even a small contribution isn't just a transfer. It's a signal that our work makes your screen smoother every day — and the best motivation to ship updates faster.\"",
+    footer: 'Can\'t donate right now? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Star the repo on GitHub ⭐</a> — it helps just as much!'
+  },
+  uk: {
+    badge: "✨ Без реклами та підписок",
+    title: "Ваш POCO працює як справжній флагман?",
+    sub: "Ми прибрали рекламу, повернули плавні анімації HyperOS 4/3 та зробили оновлення в 1 клік — безкоштовно для кожного.",
+    e1: "Розбір CN прошивок", e2: "Rust/Flutter і priv-app", e3: "20 мов і 4 root-менеджери",
+    tierH: "Оберіть комфортний внесок",
+    tiers: [
+      ["☕ Філіжанка кави", "~$2", "Дякуємо! Навіть одна кава заряджає на випуск нового патчу."],
+      ["⚡ Прискорення релізу", "~$5", "Чудово! Ви допомагаєте швидше адаптувати свіжі збірки HyperOS 4."],
+      ["🚀 Паливо проєкту", "~$10+", "Величезна подяка! Це покриває тести та сервери."],
+      ["💎 Будь-яка сума", "Скільки зручно", "Важливий кожен внесок. Скопіюйте номер картки нижче."]
+    ],
+    payH: "💳 Реквізити для переказу",
+    copy: "Копіювати", copied: "✓ Готово",
+    toast: "Номер картки скопійовано — дякуємо за підтримку!",
+    quote: "«Навіть невеликий переказ — це найкращий стимул випускати оновлення швидше.»",
+    footer: 'Немає змоги підтримати фінансово? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Поставте ⭐ зірку на GitHub</a>!'
+  },
+  zh: {
+    badge: "✨ 完全免费 · 无广告",
+    title: "您的 POCO 是否拥有了真正的旗舰体验？",
+    sub: "我们去除了广告，带回了丝滑的澎湃 OS 4/3 动画，并实现一键更新 — 永久免费。",
+    e1: "国行固件提取", e2: "Rust/Flutter 适配", e3: "20 种语言与 4 种 Root",
+    tierH: "选择您的支持方式",
+    tiers: [
+      ["☕ 请喝咖啡", "~$2", "感谢！一杯咖啡就能支持我们更快修复细节。"],
+      ["⚡ 加速更新", "~$5", "太棒了！这能帮助我们更快适配最新国行澎湃 OS 4。"],
+      ["🚀 项目燃料", "~$10+", "非常感谢！用于真机测试与构建服务。"],
+      ["💎 任意金额", "随心支持", "每一份心意都很重要，点击下方一键复制卡号。"]
+    ],
+    payH: "💳 收款信息",
+    copy: "复制", copied: "✓ 已复制",
+    toast: "卡号已复制 — 感谢您的支持！",
+    quote: "“哪怕是一点小小的心意，也是对我们最大的鼓励，让我们更有动力更快发布新版本。”",
+    footer: '暂时无法赞赏？<a href="https://github.com/3114asi/POCOROOTNext" target="_blank">前往 GitHub 点个 ⭐ Star</a> 也是巨大支持！'
+  },
+  zh_tw: {
+    badge: "✨ 完全免費 · 無廣告",
+    title: "您的 POCO 是否擁有了真正的旗艦體驗？",
+    sub: "我們去除了廣告，帶回了絲滑的澎湃 OS 4/3 動畫，並實現一鍵更新 — 永久免費。",
+    e1: "陸版韌體提取", e2: "Rust/Flutter 適配", e3: "20 種語言與 4 種 Root",
+    tierH: "選擇您的支持方式",
+    tiers: [
+      ["☕ 請喝咖啡", "~$2", "感謝！一杯咖啡就能支持我們更快修復細節。"],
+      ["⚡ 加速更新", "~$5", "太棒了！這能幫助我們更快適配最新陸版澎湃 OS 4。"],
+      ["🚀 專案燃料", "~$10+", "非常感謝！用於實機測試與建置服務。"],
+      ["💎 任意金額", "隨心支持", "每一份心意都很重要，點擊下方一鍵複製卡號。"]
+    ],
+    payH: "💳 收款資訊",
+    copy: "複製", copied: "✓ 已複製",
+    toast: "卡號已複製 — 感謝您的支持！",
+    quote: "「哪怕是一點小小的心意，也是對我們最大的鼓勵，讓我們更有動力更快發布新版本。」",
+    footer: '暫時無法贊賞？<a href="https://github.com/3114asi/POCOROOTNext" target="_blank">前往 GitHub 點個 ⭐ Star</a> 也是巨大支持！'
+  },
+  es: {
+    badge: "✨ 100% Gratis y Sin Anuncios",
+    title: "¿Tu POCO se siente como un verdadero flagship?",
+    sub: "Eliminamos los anuncios, trajimos animaciones fluidas de HyperOS 4/3 y actualizaciones en 1 toque — gratis para todos.",
+    e1: "Firmware CN", e2: "Rust/Flutter y priv-app", e3: "20 idiomas y 4 root",
+    tierH: "Elige tu aporte",
+    tiers: [
+      ["☕ Un café", "~$2", "¡Gracias! Incluso un café impulsa el próximo parche sin errores."],
+      ["⚡ Acelerar updates", "~$5", "¡Genial! Ayudas a adaptar más rápido las nuevas ROMs HyperOS 4 CN."],
+      ["🚀 Impulso total", "~$10+", "¡Mil gracias! Cubre pruebas en dispositivos reales y servidores."],
+      ["💎 Cualquier monto", "Lo que prefieras", "Cada aporte cuenta. Copia el número de tarjeta abajo en un toque."]
+    ],
+    payH: "💳 Datos de pago",
+    copy: "Copiar", copied: "✓ Copiado",
+    toast: "Número copiado — ¡gracias por tu apoyo!",
+    quote: "\"Incluso un pequeño aporte es una señal de que nuestro trabajo hace tu pantalla más fluida cada día.\"",
+    footer: '¿No puedes donar ahora? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Deja una ⭐ estrella en GitHub</a> — ¡ayuda muchísimo!'
+  },
+  pt: {
+    badge: "✨ 100% Grátis e Sem Anúncios",
+    title: "Seu POCO parece um verdadeiro topo de linha?",
+    sub: "Removemos anúncios, trouxemos animações fluidas do HyperOS 4/3 e atualizações em 1 toque — grátis para todos.",
+    e1: "Firmware CN", e2: "Rust/Flutter e priv-app", e3: "20 idiomas e 4 root",
+    tierH: "Escolha sua contribuição",
+    tiers: [
+      ["☕ Um café", "~$2", "Obrigado! Até um café financia a próxima correção."],
+      ["⚡ Acelerar releases", "~$5", "Incrível! Você ajuda a adaptar novas builds do HyperOS 4 mais rápido."],
+      ["🚀 Combustível", "~$10+", "Muito obrigado! Cobre testes reais e servidores."],
+      ["💎 Qualquer valor", "O que puder", "Toda ajuda importa. Copie o cartão abaixo com um toque."]
+    ],
+    payH: "💳 Dados para transferência",
+    copy: "Copiar", copied: "✓ Copiado",
+    toast: "Número copiado — obrigado pelo apoio!",
+    quote: "\"Mesmo uma pequena contribuição mostra que nosso trabalho deixa sua tela mais fluida todos os dias.\"",
+    footer: 'Sem condições agora? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Dê uma ⭐ estrela no GitHub</a> — já ajuda muito!'
+  },
+  id: {
+    badge: "✨ 100% Gratis & Bebas Iklan",
+    title: "Apakah POCO Anda terasa seperti flagship sejati?",
+    sub: "Kami menghapus iklan, menghadirkan animasi HyperOS 4/3 yang mulus, dan pembaruan 1 ketuk — gratis untuk semua.",
+    e1: "Ekstrak firmware CN", e2: "Rust/Flutter & priv-app", e3: "20 bahasa & 4 root",
+    tierH: "Pilih dukungan Anda",
+    tiers: [
+      ["☕ Traktir Kopi", "~$2", "Terima kasih! Secangkir kopi memacu patch berikutnya."],
+      ["⚡ Percepat Rilis", "~$5", "Mantap! Membantu adaptasi build HyperOS 4 CN lebih cepat."],
+      ["🚀 Bahan Bakar Proyek", "~$10+", "Terima kasih banyak! Menutup biaya uji perangkat & server."],
+      ["💎 Jumlah Bebas", "Seikhlasnya", "Setiap dukungan sangat berarti. Salin nomor kartu di bawah."]
+    ],
+    payH: "💳 Detail Pembayaran",
+    copy: "Salin", copied: "✓ Disalin",
+    toast: "Nomor kartu disalin — terima kasih!",
+    quote: "\"Sekecil apa pun kontribusi Anda, itu menjadi penyemangat terbesar kami untuk merilis pembaruan lebih cepat.\"",
+    footer: 'Belum bisa berdonasi? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Beri ⭐ bintang di GitHub</a> — sangat membantu!'
+  },
+  tr: {
+    badge: "✨ %100 Ücretsiz ve Reklamsız",
+    title: "POCO telefonunuz gerçek bir amiral gemisi gibi mi?",
+    sub: "Reklamları kaldırdık, akıcı HyperOS 4/3 animasyonlarını ve tek dokunuşla güncellemeyi getirdik — herkes için ücretsiz.",
+    e1: "CN yazılım analizi", e2: "Rust/Flutter ve priv-app", e3: "20 dil ve 4 root",
+    tierH: "Desteğinizi seçin",
+    tiers: [
+      ["☕ Bir Kahve", "~$2", "Teşekkürler! Bir kahve bile bir sonraki yamayı hızlandırır."],
+      ["⚡ Hızlı Güncelleme", "~$5", "Harika! Yeni HyperOS 4 CN sürümlerini daha hızlı uyarlamamızı sağlar."],
+      ["🚀 Proje Yakıtı", "~$10+", "Çok teşekkürler! Gerçek cihaz testleri ve sunucu masraflarını karşılar."],
+      ["💎 Herhangi Bir Tutar", "Gönlünüzden ne koparsa", "Her katkı değerlidir. Aşağıdan kart numarasını tek dokunuşla kopyalayın."]
+    ],
+    payH: "💳 Ödeme Bilgileri",
+    copy: "Kopyala", copied: "✓ Kopyalandı",
+    toast: "Kart numarası kopyalandı — desteğiniz için teşekkürler!",
+    quote: "\"Küçük bir katkı bile işimizin her gün ekranınızı daha akıcı kıldığının en güzel göstergesidir.\"",
+    footer: 'Şu an destek olamıyor musunuz? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">GitHub\'da ⭐ yıldız verin</a> — bu da büyük destek!'
+  },
+  hi: {
+    badge: "✨ 100% मुफ़्त और विज्ञापन-रहित",
+    title: "क्या आपका POCO असली फ्लैगशिप जैसा चलता है?",
+    sub: "हमने विज्ञापन हटाए, स्मूथ HyperOS 4/3 एनीमेशन और 1-टैप अपडेट दिए — सभी के लिए बिल्कुल मुफ़्त।",
+    e1: "CN फ़र्मवेयर", e2: "Rust/Flutter और priv-app", e3: "20 भाषाएँ और 4 रूट",
+    tierH: "अपना योगदान चुनें",
+    tiers: [
+      ["☕ एक कॉफ़ी", "~$2", "धन्यवाद! एक कॉफ़ी भी अगले पैच को तेज़ बनाती है।"],
+      ["⚡ तेज़ अपडेट", "~$5", "बढ़िया! इससे नए HyperOS 4 CN बिल्ड जल्दी आते हैं।"],
+      ["🚀 प्रोजेक्ट ईंधन", "~$10+", "बहुत धन्यवाद! यह डिवाइस टेस्टिंग और सर्वर खर्च में मदद करता है।"],
+      ["💎 कोई भी राशि", "आपकी इच्छा", "हर योगदान मायने रखता है। नीचे कार्ड नंबर कॉपी करें।"]
+    ],
+    payH: "💳 भुगतान विवरण",
+    copy: "कॉपी करें", copied: "✓ कॉपी हुआ",
+    toast: "कार्ड नंबर कॉपी हो गया — धन्यवाद!",
+    quote: "\"आपका छोटा सा सहयोग भी हमें हर दिन बेहतर और तेज़ अपडेट लाने की प्रेरणा देता है।\"",
+    footer: 'अभी दान नहीं कर सकते? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">GitHub पर ⭐ स्टार दें</a> — यह भी बड़ी मदद है!'
+  },
+  ar: {
+    badge: "✨ مجاني 100% وبدون إعلانات",
+    title: "هل يعمل هاتف POCO الخاص بك كهاتف رائد حقيقي؟",
+    sub: "أزلنا الإعلانات وأعدنا سلاسة رسوم HyperOS 4/3 مع تحديثات بنقرة واحدة — مجاناً للجميع.",
+    e1: "استخراج رومات CN", e2: "Rust/Flutter و priv-app", e3: "20 لغة و4 مديري روت",
+    tierH: "اختر مساهمتك",
+    tiers: [
+      ["☕ فنجان قهوة", "~$2", "شكراً لك! حتى كوب قهوة يدعم الإصلاح القادم."],
+      ["⚡ تسريع التحديثات", "~$5", "رائع! تساعدنا في تكييف إصدارات HyperOS 4 بشكل أسرع."],
+      ["🚀 وقود المشروع", "~$10+", "شكراً جزيلاً! يغطي تكاليف الاختبار والخوادم."],
+      ["💎 أي مبلغ", "ما يناسبك", "كل مساهمة تصنع فرقاً. انسخ رقم البطاقة أدناه بنقرة واحدة."]
+    ],
+    payH: "💳 بيانات الدفع",
+    copy: "نسخ", copied: "✓ تم النسخ",
+    toast: "تم نسخ رقم البطاقة — شكراً لدعمك!",
+    quote: "\"حتى المساهمة البسيطة هي رسالة بأن عملنا يجعل شاشتك أكثر سلاسة كل يوم.\"",
+    footer: 'لا يمكنك التبرع الآن؟ <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">ضع نجمة ⭐ على GitHub</a> — هذا دعم كبير أيضاً!'
+  },
+  vi: {
+    badge: "✨ Miễn phí 100% & Không quảng cáo",
+    title: "Chiếc POCO của bạn đã mượt như flagship chưa?",
+    sub: "Chúng tôi đã loại bỏ quảng cáo, mang lại hiệu ứng HyperOS 4/3 mượt mà và cập nhật 1 chạm — miễn phí cho mọi người.",
+    e1: "Trích xuất ROM CN", e2: "Rust/Flutter & priv-app", e3: "20 ngôn ngữ & 4 root",
+    tierH: "Chọn mức ủng hộ",
+    tiers: [
+      ["☕ Ly cà phê", "~$2", "Cảm ơn bạn! Một ly cà phê cũng tiếp thêm động lực cho bản vá tiếp theo."],
+      ["⚡ Tăng tốc cập nhật", "~$5", "Tuyệt vời! Giúp chúng tôi port bản HyperOS 4 CN mới nhanh hơn."],
+      ["🚀 Tiếp lửa dự án", "~$10+", "Vô cùng cảm ơn! Hỗ trợ chi phí thiết bị test và máy chủ."],
+      ["💎 Mức bất kỳ", "Tùy tâm", "Mọi đóng góp đều đáng quý. Sao chép số thẻ bên dưới chỉ với 1 chạm."]
+    ],
+    payH: "💳 Thông tin chuyển khoản",
+    copy: "Sao chép", copied: "✓ Đã chép",
+    toast: "Đã sao chép số thẻ — cảm ơn bạn!",
+    quote: "\"Dù chỉ một khoản nhỏ cũng là nguồn động viên lớn để chúng tôi ra bản cập nhật nhanh hơn.\"",
+    footer: 'Chưa thể ủng hộ? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Hãy tặng ⭐ sao trên GitHub</a> nhé!'
+  },
+  th: {
+    badge: "✨ ฟรี 100% ไม่มีโฆษณา",
+    title: "POCO ของคุณลื่นเหมือนเรือธงตัวจริงแล้วหรือยัง?",
+    sub: "เราลบโฆษณา คืนแอนิเมชัน HyperOS 4/3 ที่ลื่นไหล และอัปเดตได้ในคลิกเดียว — ฟรีสำหรับทุกคน",
+    e1: "แกะเฟิร์มแวร์ CN", e2: "Rust/Flutter & priv-app", e3: "20 ภาษา & 4 Root",
+    tierH: "เลือกรูปแบบการสนับสนุน",
+    tiers: [
+      ["☕ เลี้ยงกาแฟ", "~$2", "ขอบคุณ! แค่กาแฟแก้วเดียวก็ช่วยให้เราปล่อยแพตช์ถัดไปได้เร็วขึ้น"],
+      ["⚡ เร่งอัปเดต", "~$5", "เยี่ยมมาก! ช่วยให้เราปรับแต่ง HyperOS 4 CN เวอร์ชันใหม่ได้เร็วขึ้น"],
+      ["🚀 พลังขับเคลื่อน", "~$10+", "ขอบคุณมากๆ! ช่วยค่าทดสอบเครื่องจริงและเซิร์ฟเวอร์"],
+      ["💎 จำนวนเท่าใดก็ได้", "ตามสะดวก", "ทุกการสนับสนุนมีความหมาย คัดลอกเลขบัตรด้านล่างได้เลย"]
+    ],
+    payH: "💳 ข้อมูลการโอนเงิน",
+    copy: "คัดลอก", copied: "✓ คัดลอกแล้ว",
+    toast: "คัดลอกเลขบัตรแล้ว — ขอบคุณที่สนับสนุน!",
+    quote: "\"แม้เพียงเล็กน้อย ก็เป็นกำลังใจให้เราพัฒนาอัปเดตให้ดียิ่งขึ้นทุกวัน\"",
+    footer: 'ยังไม่สะดวกโอน? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">กด ⭐ ดาวบน GitHub</a> ก็ช่วยได้มาก!'
+  },
+  de: {
+    badge: "✨ 100% Kostenlos & Werbefrei",
+    title: "Fühlt sich dein POCO wie ein echtes Flaggschiff an?",
+    sub: "Wir haben Werbung entfernt, flüssige HyperOS 4/3-Animationen zurückgebracht und 1-Klick-Updates gebaut — für alle gratis.",
+    e1: "CN-Firmware-Analyse", e2: "Rust/Flutter & priv-app", e3: "20 Sprachen & 4 Root",
+    tierH: "Wähle deinen Beitrag",
+    tiers: [
+      ["☕ Ein Kaffee", "~$2", "Danke! Schon ein Kaffee treibt den nächsten Bugfix an."],
+      ["⚡ Schnellere Updates", "~$5", "Super! Hilft uns, neue CN-HyperOS-4-Builds schneller anzupassen."],
+      ["🚀 Projekt-Treibstoff", "~$10+", "Vielen Dank! Deckt Gerätetests und Serverkosten."],
+      ["💎 Jeder Betrag", "Wie es passt", "Jeder Beitrag zählt. Kartennummer unten mit einem Tipp kopieren."]
+    ],
+    payH: "💳 Zahlungsdaten",
+    copy: "Kopieren", copied: "✓ Kopiert",
+    toast: "Kartennummer kopiert — vielen Dank!",
+    quote: "\"Schon ein kleiner Beitrag zeigt, dass unsere Arbeit deinen Bildschirm jeden Tag flüssiger macht.\"",
+    footer: 'Gerade nicht möglich? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Gib uns einen ⭐ Stern auf GitHub</a> — hilft enorm!'
+  },
+  fr: {
+    badge: "✨ 100% Gratuit & Sans Pub",
+    title: "Votre POCO est-il aussi fluide qu'un vrai flagship ?",
+    sub: "Nous avons supprimé les pubs, ramené les animations HyperOS 4/3 et ajouté les mises à jour en 1 clic — gratuitement.",
+    e1: "Extraction ROM CN", e2: "Rust/Flutter & priv-app", e3: "20 langues & 4 root",
+    tierH: "Choisissez votre soutien",
+    tiers: [
+      ["☕ Un café", "~$2", "Merci ! Même un café finance le prochain correctif."],
+      ["⚡ Accélérer les sorties", "~$5", "Génial ! Vous accélérez l'adaptation des nouvelles versions HyperOS 4."],
+      ["🚀 Carburant projet", "~$10+", "Un grand merci ! Couvre les tests réels et les serveurs."],
+      ["💎 Montant libre", "Selon votre envie", "Chaque geste compte. Copiez le numéro ci-dessous en un clic."]
+    ],
+    payH: "💳 Coordonnées bancaires",
+    copy: "Copier", copied: "✓ Copié",
+    toast: "Numéro copié — merci pour votre soutien !",
+    quote: "\"Même un petit don montre que notre travail rend votre écran plus fluide chaque jour.\"",
+    footer: 'Pas possible pour l\'instant ? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Mettez une ⭐ étoile sur GitHub</a> !'
+  },
+  it: {
+    badge: "✨ 100% Gratis e Senza Pubblicità",
+    title: "Il tuo POCO sembra un vero top di gamma?",
+    sub: "Abbiamo tolto la pubblicità, riportato le animazioni fluide HyperOS 4/3 e gli aggiornamenti in 1 tap — gratis per tutti.",
+    e1: "Firmware CN", e2: "Rust/Flutter e priv-app", e3: "20 lingue e 4 root",
+    tierH: "Scegli il tuo contributo",
+    tiers: [
+      ["☕ Un caffè", "~$2", "Grazie! Anche un caffè aiuta il prossimo fix."],
+      ["⚡ Aggiornamenti rapidi", "~$5", "Ottimo! Aiuti ad adattare più velocemente le nuove build HyperOS 4."],
+      ["🚀 Carburante progetto", "~$10+", "Grazie di cuore! Copre test su dispositivi reali e server."],
+      ["💎 Qualsiasi importo", "A tua scelta", "Ogni contributo conta. Copia la carta qui sotto con un tap."]
+    ],
+    payH: "💳 Dati di pagamento",
+    copy: "Copia", copied: "✓ Copiato",
+    toast: "Numero copiato — grazie per il supporto!",
+    quote: "\"Anche un piccolo gesto è il miglior stimolo per rilasciare aggiornamenti sempre più veloci.\"",
+    footer: 'Non puoi donare ora? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Lascia una ⭐ stella su GitHub</a> — aiuta tantissimo!'
+  },
+  pl: {
+    badge: "✨ 100% Darmowe i Bez Reklam",
+    title: "Czy Twój POCO działa jak prawdziwy flagowiec?",
+    sub: "Usunęliśmy reklamy, przywróciliśmy płynne animacje HyperOS 4/3 i dodaliśmy aktualizacje 1 kliknięciem — za darmo.",
+    e1: "Analiza ROM CN", e2: "Rust/Flutter i priv-app", e3: "20 języków i 4 root",
+    tierH: "Wybierz formę wsparcia",
+    tiers: [
+      ["☕ Kawa", "~$2", "Dzięki! Nawet jedna kawa napędza kolejną poprawkę."],
+      ["⚡ Szybsze wydania", "~$5", "Super! Pomagasz szybciej adaptować nowe wersje HyperOS 4 CN."],
+      ["🚀 Paliwo projektu", "~$10+", "Ogromne dzięki! Pokrywa testy na urządzeniach i serwery."],
+      ["💎 Dowolna kwota", "Ile uważasz", "Każde wsparcie ma znaczenie. Skopiuj numer karty poniżej."]
+    ],
+    payH: "💳 Dane do przelewu",
+    copy: "Kopiuj", copied: "✓ Skopiowano",
+    toast: "Numer karty skopiowany — dziękujemy!",
+    quote: "\"Nawet drobna wpłata to najlepszy znak, że nasza praca cieszy Cię każdego dnia.\"",
+    footer: 'Nie możesz wesprzeć finansowo? <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">Zostaw ⭐ gwiazdkę na GitHubie</a>!'
+  },
+  ja: {
+    badge: "✨ 完全無料 · 広告なし",
+    title: "あなたの POCO は真のフラッグシップ体験ですか？",
+    sub: "広告を排除し、滑らかな HyperOS 4/3 アニメーションとワンタップ更新を無料で提供しています。",
+    e1: "CN ファーム解析", e2: "Rust/Flutter 対応", e3: "20 言語 & 4 Root",
+    tierH: "サポート方法を選択",
+    tiers: [
+      ["☕ コーヒー1杯", "~$2", "ありがとうございます！次の修正パッチの励みになります。"],
+      ["⚡ 更新を加速", "~$5", "感謝します！最新の HyperOS 4 CN への対応が早まります。"],
+      ["🚀 プロジェクト支援", "~$10+", "心より感謝します！実機テストやサーバー維持に役立ちます。"],
+      ["💎 任意の金額", "お気持ちで", "どんなご支援も力になります。下のカード番号をタップでコピー。"]
+    ],
+    payH: "💳 お支払い情報",
+    copy: "コピー", copied: "✓ コピー済",
+    toast: "カード番号をコピーしました — ありがとうございます！",
+    quote: "「ささやかなご支援でも、より速くアップデートを届ける最大の原動力になります。」",
+    footer: '今は支援が難しい場合も、<a href="https://github.com/3114asi/POCOROOTNext" target="_blank">GitHub で ⭐ スター</a>をいただけると嬉しいです！'
+  },
+  ko: {
+    badge: "✨ 100% 무료 · 광고 없음",
+    title: "당신의 POCO가 진정한 플래그십처럼 느껴지나요?",
+    sub: "광고를 제거하고 부드러운 HyperOS 4/3 애니메이션과 원터치 업데이트를 모두에게 무료로 제공합니다.",
+    e1: "CN 펌웨어 추출", e2: "Rust/Flutter 및 priv-app", e3: "20개 언어 및 4종 루트",
+    tierH: "후원 방식 선택",
+    tiers: [
+      ["☕ 커피 한 잔", "~$2", "감사합니다! 커피 한 잔이 다음 패치를 앞당깁니다."],
+      ["⚡ 업데이트 가속", "~$5", "최고입니다! 최신 HyperOS 4 CN 빌드를 더 빠르게 지원할 수 있습니다."],
+      ["🚀 프로젝트 연료", "~$10+", "진심으로 감사합니다! 실기기 테스트와 서버 비용에 사용됩니다."],
+      ["💎 자유 금액", "편한 만큼", "모든 후원이 큰 힘이 됩니다. 아래 카드 번호를 복사하세요."]
+    ],
+    payH: "💳 결제 정보",
+    copy: "복사", copied: "✓ 복사됨",
+    toast: "카드 번호가 복사되었습니다 — 감사합니다!",
+    quote: "\"작은 후원도 매일 더 부드러운 화면을 만들 수 있는 가장 큰 원동력이 됩니다.\"",
+    footer: '후원이 어렵다면 <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">GitHub에서 ⭐ 스타</a>를 눌러주세요 — 큰 도움이 됩니다!'
+  },
+  fa: {
+    badge: "✨ ۱۰۰٪ رایگان و بدون تبلیغات",
+    title: "آیا گوشی POCO شما حس یک پرچمدار واقعی را می‌دهد؟",
+    sub: "ما تبلیغات را حذف کردیم، انیمیشن‌های روان HyperOS 4/3 و آپدیت تک‌لمسی را برای همه رایگان آوردیم.",
+    e1: "استخراج رام چین", e2: "Rust/Flutter و priv-app", e3: "۲۰ زبان و ۴ روت",
+    tierH: "حمایت خود را انتخاب کنید",
+    tiers: [
+      ["☕ یک فنجان قهوه", "~$2", "ممنون! حتی یک قهوه به انتشار سریع‌تر آپدیت بعدی کمک می‌کند."],
+      ["⚡ تسریع آپدیت‌ها", "~$5", "عالیه! به ما کمک می‌کنید نسخه‌های جدید HyperOS 4 را سریع‌تر آماده کنیم."],
+      ["🚀 سوخت پروژه", "~$10+", "بی‌نهایت سپاسگزاریم! هزینه تست واقعی و سرورها را پوشش می‌دهد."],
+      ["💎 مبلغ دلخواه", "هر چقدر مایلید", "هر حمایتی ارزشمند است. شماره کارت زیر را با یک لمس کپی کنید."]
+    ],
+    payH: "💳 اطلاعات پرداخت",
+    copy: "کپی", copied: "✓ کپی شد",
+    toast: "شماره کارت کپی شد — از حمایت شما سپاسگزاریم!",
+    quote: "«حتی یک حمایت کوچک نشان می‌دهد کار ما هر روز صفحه گوشی شما را روان‌تر می‌کند.»",
+    footer: 'الان امکان حمایت مالی ندارید؟ <a href="https://github.com/3114asi/POCOROOTNext" target="_blank">در GitHub ستاره ⭐ بدهید</a> — بسیار کمک‌کننده است!'
+  }
+};
+
+function detectLang() {
+  const raw = (navigator.language || "en").toLowerCase();
+  if (raw.startsWith("zh-tw") || raw.startsWith("zh-hk") || raw.startsWith("zh-hant")) return "zh_tw";
+  let l = raw.split("-")[0];
+  if (l === "in") l = "id";
+  return I18N[l] ? l : "en";
+}
+
+let curLang = detectLang();
+let activeTier = 0;
+let donateData = FALLBACK_DONATE;
+const sel = document.getElementById("langSel");
+sel.value = curLang;
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(window.__toastTimer);
+  window.__toastTimer = setTimeout(() => t.classList.remove("show"), 2400);
+}
+
+function render() {
+  const t = I18N[curLang] || I18N.en;
+  document.documentElement.dir = (curLang === "ar" || curLang === "fa") ? "rtl" : "ltr";
+  document.getElementById("t_badge").textContent = t.badge;
+  document.getElementById("t_title").textContent = t.title;
+  document.getElementById("t_sub").textContent = t.sub;
+  document.getElementById("t_e1").textContent = t.e1;
+  document.getElementById("t_e2").textContent = t.e2;
+  document.getElementById("t_e3").textContent = t.e3;
+  document.getElementById("t_tier_h").textContent = t.tierH;
+  document.getElementById("t_pay_h").textContent = t.payH;
+  document.getElementById("t_quote").textContent = t.quote;
+  document.getElementById("t_footer").innerHTML = t.footer;
+
+  const tiersEl = document.getElementById("tiers");
+  tiersEl.innerHTML = "";
+  t.tiers.forEach((item, idx) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tier" + (idx === activeTier ? " active" : "");
+    b.innerHTML = `<div class="tier-top">${item[0]}</div><div class="tier-sub">${item[1]}</div>`;
+    b.onclick = () => { activeTier = idx; render(); };
+    tiersEl.appendChild(b);
+  });
+  document.getElementById("tierMsg").textContent = t.tiers[activeTier][2];
+
+  const box = document.getElementById("methods");
+  box.innerHTML = "";
+  (donateData.methods || []).forEach(m => {
+    const d = document.createElement("div");
+    d.className = "pay-item";
+    d.innerHTML = `<div class="pay-type">${m.type}</div>
+      <div class="pay-row"><span class="pay-val">${m.value}</span>
+      <button class="btn-copy" type="button">${t.copy}</button></div>
+      ${m.note ? `<div class="pay-note">${m.note}</div>` : ""}`;
+    const btn = d.querySelector("button");
+    btn.onclick = () => {
+      const val = m.raw || m.value;
+      if (navigator.clipboard) navigator.clipboard.writeText(val).catch(() => {});
+      btn.textContent = t.copied; btn.classList.add("copied");
+      showToast(t.toast);
+      setTimeout(() => { btn.textContent = t.copy; btn.classList.remove("copied"); }, 2000);
+    };
+    box.appendChild(d);
+  });
+}
+
+sel.onchange = () => { curLang = sel.value; render(); };
+render();
+
+fetch("https://raw.githubusercontent.com/3114asi/POCOROOTNext/main/donate.json")
+  .then(r => r.ok ? r.json() : null)
+  .then(j => {
+    if (j && Array.isArray(j.methods)) {
+      donateData = j;
+      if (j.updatedAt) document.getElementById("syncTag").textContent = "● GitHub " + j.updatedAt;
+      render();
+    }
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>
