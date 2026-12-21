@@ -892,7 +892,16 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "mkdir -p /data/adb/service.d /data/adb/pocoroot && cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && rm -f /data/local/tmp/zz-ota-autopatch.sh",
             su=True,
         )
-        stock_img = Path(profile["_dir"]) / "boots" / codename / "stock_init_boot.img"
+        boot_dir = Path(profile["_dir"]) / "boots" / codename
+        stock_img = boot_dir / "stock_init_boot.img"
+        rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
+        rom_marker = boot_dir / ".stock_rom_version"
+        if rom_ver and (not stock_img.is_file() or (rom_marker.is_file() and rom_marker.read_text(encoding="utf-8").strip() != rom_ver) or not rom_marker.is_file()):
+            try:
+                download_stock_boot_from_release(codename, rom_ver, profile["os"]["hos_tag"], stock_img)
+                rom_marker.write_text(rom_ver + "\n", encoding="utf-8")
+            except Exception:
+                pass
         if stock_img.is_file():
             run_cmd([adb_bin, "push", str(stock_img), "/data/local/tmp/stock_init_boot.img"], check=True)
             adb_shell(
