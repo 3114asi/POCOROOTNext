@@ -233,20 +233,32 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
         ok(f"Debloat complete: {removed} packages removed (standard apps preserved).")
 
 
-def _download_github_asset(repo: str, ext: str, dest_dir: Path) -> Path | None:
+def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "") -> Path | None:
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
     try:
         req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        for asset in data.get("assets", []):
-            name = asset.get("name", "")
-            if name.endswith(ext):
-                url = asset["browser_download_url"]
-                out = dest_dir / name
-                log(f"Downloading {repo}: {name}")
-                urllib.request.urlretrieve(url, out)
-                return out
+        candidates = [a for a in data.get("assets", []) if a.get("name", "").endswith(ext)]
+        if not candidates:
+            return None
+
+        chosen = None
+        if hint:
+            for a in candidates:
+                if hint.lower() in a["name"].lower():
+                    chosen = a
+                    break
+        if chosen is None:
+            non_debug = [a for a in candidates if "debug" not in a["name"].lower()]
+            pool = non_debug or candidates
+            release_pref = [a for a in pool if "release" in a["name"].lower()]
+            chosen = (release_pref or pool)[0]
+
+        out = dest_dir / chosen["name"]
+        log(f"Downloading {repo}: {chosen['name']}")
+        urllib.request.urlretrieve(chosen["browser_download_url"], out)
+        return out
     except Exception as exc:
         warn(f"Failed to download from github:{repo}: {exc}")
     return None
@@ -319,7 +331,10 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                 except Exception:
                     continue
             if zip_path is None and not dry_run:
-                zip_path = _download_github_asset(repo, ".zip", mod_dir)
+                hint = ""
+                if mod_id == "vpnhide_kmod":
+                    hint = f"kmod-{profile['os'].get('kernel_kmi', 'android15-6.6')}"
+                zip_path = _download_github_asset(repo, ".zip", mod_dir, hint=hint)
 
         if zip_path is None:
             msg = f"Module {mod_id} ({ver}) archive missing ({src})"
