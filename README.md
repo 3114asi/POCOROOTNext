@@ -68,7 +68,7 @@ cd POCOROOTNext
 ```
 
 ### 2. Run Automated Setup
-Boot your phone into Android with **USB Debugging (ADB)** enabled (or custom recovery ADB) and connect it via USB *(use Fastboot if you already have a patched `init_boot.img`)*:
+Boot your phone into Android with **USB Debugging (ADB)** enabled (or custom recovery ADB) and connect it via USB *(use `--flash` in Fastboot only if you want to flash `init_boot.img` manually)*:
 
 * **Windows:**
   ```bat
@@ -95,7 +95,7 @@ Boot your phone into Android with **USB Debugging (ADB)** enabled (or custom rec
 | `--settings` | Apply full HOSF7 visual & UX stack (Island wallpaper, AOD/Lockscreen, Liquid Glass Blur, 4×6 desktop layout, swipe-down shade, no Google Discover, no categories/recents, power-button torch, safe volume, silence Permission Controller) |
 | `--detectors` | Apply IB flags, PIF profile, HMA RW config, KSU features (`kernel_umount`, `selinux_hide`, `avc_spoof`), and SUSFS rules |
 | `--lang <code >` | Override CLI language (20 languages, auto-detects host OS language with `en` fallback) |
-| `--auto` | Run full automated clean-install pipeline from Fastboot/ADB to detector hardening |
+| `--auto` | Run full automated clean-install pipeline starting from Android (ADB) to detector hardening |
 | `--dry-run` | Preview all actions without modifying the connected device |
 
 ---
