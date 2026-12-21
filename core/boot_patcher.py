@@ -317,6 +317,9 @@ def patch_init_boot(
         local_stock = work / "stock_init_boot.img"
         shutil.copy2(stock_img, local_stock)
 
+        ksu_cfg = work / "ksu_config"
+        ksu_cfg.write_text("allow_shell=1\n", encoding="utf-8")
+
         subprocess.run([magiskboot, "unpack", str(local_stock)], cwd=work, check=True, capture_output=True)
         subprocess.run(
             [
@@ -326,6 +329,7 @@ def patch_init_boot(
                 "mv init init.real",
                 f"add 0755 init {ksuinit_path}",
                 f"add 0755 kernelsu.ko {ko_path}",
+                f"add 0644 ksu_config {ksu_cfg}",
             ],
             cwd=work,
             check=True,
