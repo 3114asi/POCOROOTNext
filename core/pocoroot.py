@@ -889,9 +889,20 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         run_cmd([adb_bin, "push", str(ota_patch), "/data/local/tmp/zz-ota-autopatch.sh"], check=True)
         adb_shell(
             adb_bin,
-            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && rm -f /data/local/tmp/zz-ota-autopatch.sh",
+            "mkdir -p /data/adb/service.d /data/adb/pocoroot && cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && rm -f /data/local/tmp/zz-ota-autopatch.sh",
             su=True,
         )
+        stock_img = Path(profile["_dir"]) / "boots" / codename / "stock_init_boot.img"
+        if stock_img.is_file():
+            run_cmd([adb_bin, "push", str(stock_img), "/data/local/tmp/stock_init_boot.img"], check=True)
+            adb_shell(
+                adb_bin,
+                "mv -f /data/local/tmp/stock_init_boot.img /data/adb/pocoroot/stock_init_boot.img && "
+                "chmod 600 /data/adb/pocoroot/stock_init_boot.img && "
+                "getprop ro.build.fingerprint > /data/adb/pocoroot/stock_init_boot.fp",
+                su=True,
+                check=False,
+            )
 
     ota_heal = REPO_ROOT / "config" / "settings" / "ota-heal.sh"
     if ota_heal.is_file():
