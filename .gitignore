@@ -11,3 +11,5 @@ userspace/ksud*
 tools/magiskboot*
 roms/
 .flashed
+.rom_version
+.stock_rom_version
