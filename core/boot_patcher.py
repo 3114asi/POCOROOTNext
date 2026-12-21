@@ -23,6 +23,40 @@ XIAOMI_CDN_HOSTS = (
 )
 
 
+def ensure_host_ksud(repo_root: Path) -> Path | None:
+    """Locate or download native host ksud binary (Linux/macOS) for official 'ksud boot-patch --allow-shell'."""
+    sys_name = platform.system().lower()
+    mach = platform.machine().lower()
+    is_arm = "aarch64" in mach or "arm64" in mach
+
+    if sys_name == "linux":
+        asset_name = "ksud-aarch64-unknown-linux-musl" if is_arm else "ksud-x86_64-unknown-linux-musl"
+    elif sys_name == "darwin":
+        asset_name = "ksud-aarch64-apple-darwin" if is_arm else "ksud-x86_64-apple-darwin"
+    else:
+        return None
+
+    local = repo_root / "tools" / asset_name
+    if local.is_file():
+        return local
+
+    api_url = "https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for asset in data.get("assets", []):
+            if asset.get("name") == asset_name:
+                local.parent.mkdir(parents=True, exist_ok=True)
+                print(f"[*] Downloading {asset_name} from KernelSU-Next...")
+                urllib.request.urlretrieve(asset["browser_download_url"], local)
+                local.chmod(0o755)
+                return local
+    except Exception:
+        pass
+    return None
+
+
 def ensure_ksud(repo_root: Path) -> Path:
     """Locate local ksud binary or download latest KernelSU-Next ksud to userspace/."""
     local = repo_root / "userspace" / "ksud-uapi6-arm64"
@@ -303,22 +337,43 @@ def patch_init_boot(
     *,
     ksud_bin: Path | None = None,
     partition: str = "init_boot",
+    kmi: str = "android15-6.6",
     kmi_hint: str = "6.6.",
 ) -> Path:
-    """Patch a stock init_boot.img (or extract from ROM folder/.tgz) with KernelSU-Next ksuinit and kernelsu.ko."""
-    ksud_path = ksud_bin if (ksud_bin and ksud_bin.is_file()) else ensure_ksud(repo_root)
-    magiskboot = ensure_magiskboot(repo_root)
+    """Patch a stock init_boot.img (or extract from ROM folder/.tgz) with KernelSU-Next (--allow-shell)."""
     out_img.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         stock_img = resolve_stock_image(stock_source, partition, work)
-        ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=kmi_hint)
         local_stock = work / "stock_init_boot.img"
         shutil.copy2(stock_img, local_stock)
 
+        # Prefer official native host ksud boot-patch --allow-shell on Linux/macOS
+        host_ksud = ensure_host_ksud(repo_root)
+        if host_ksud and host_ksud.is_file():
+            subprocess.run(
+                [
+                    str(host_ksud),
+                    "boot-patch",
+                    "-b", str(local_stock),
+                    "--kmi", kmi,
+                    "--allow-shell",
+                    "-o", str(out_img.parent),
+                    "--out-name", out_img.name,
+                ],
+                check=True,
+                capture_output=True,
+            )
+            return out_img
+
+        # Fallback for Windows (or offline): magiskboot + embedded ksuinit/kernelsu.ko + ksu_config
+        ksud_path = ksud_bin if (ksud_bin and ksud_bin.is_file()) else ensure_ksud(repo_root)
+        magiskboot = ensure_magiskboot(repo_root)
+        ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=kmi_hint)
+
         ksu_cfg = work / "ksu_config"
-        ksu_cfg.write_text("allow_shell=1\n", encoding="utf-8")
+        ksu_cfg.write_text("allow_shell=1 bundled=1", encoding="utf-8")
 
         subprocess.run([magiskboot, "unpack", str(local_stock)], cwd=work, check=True, capture_output=True)
         subprocess.run(
