@@ -211,7 +211,7 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
             if req not in installed:
                 if not dry_run:
                     adb_shell(adb_bin, f"pm install-existing --user 0 {req}", check=False)
-        ok("Debloat restore completed.")
+        ok(T("debloat_restored"))
         return
 
     removed = 0
@@ -232,7 +232,7 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
         if adb_has_root(adb_bin):
             adb_shell(adb_bin, "settings put global personalized_ad_enabled 0", su=True, check=False)
             adb_shell(adb_bin, "settings put global com.miui.home.setting_recommend_app 0", su=True, check=False)
-        ok(f"Debloat complete: {removed} packages removed (standard apps preserved).")
+        ok(T("debloat_done", count=removed))
 
 
 def ensure_ksu_manager_and_shell_su(adb_bin: str, *, dry_run: bool = False) -> None:
@@ -323,7 +323,7 @@ def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "
         expected_size = chosen.get("size")
         if out.is_file() and (not expected_size or out.stat().st_size == expected_size):
             return out
-        log(f"Downloading {repo}: {chosen['name']}")
+        log(T("downloading", repo=repo, name=chosen["name"]))
         tmp_out = out.with_name(out.name + ".part")
         try:
             urllib.request.urlretrieve(chosen["browser_download_url"], tmp_out)
@@ -335,14 +335,14 @@ def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "
             tmp_out.unlink(missing_ok=True)
             raise
     except Exception as exc:
-        warn(f"Failed to download from github:{repo}: {exc}")
+        warn(T("dl_failed", repo=repo, err=exc))
     return None
 
 
 def cmd_install_userspace(profile: dict[str, Any], codename: str, adb_bin: str) -> None:
     verify_adb(adb_bin, profile, expected_codename=codename or None, strict_os=False)
     if not adb_has_root(adb_bin):
-        die("Root (su) is required. Flash patched init_boot.img and reboot first.")
+        die(T("need_root"))
 
     userspace_dir = REPO_ROOT / "userspace"
     ksud_bin = ensure_ksud(REPO_ROOT)
@@ -357,9 +357,9 @@ def cmd_install_userspace(profile: dict[str, Any], codename: str, adb_bin: str) 
             su=True,
         )
         adb_shell(adb_bin, f"/data/adb/ksud susfs autoload enable --kmi {kmi} || true", su=True, check=False)
-        ok("Installed ksud + enabled SUSFS autoload.")
+        ok(T("userspace_ok"))
     else:
-        warn(f"Optional binary not found locally: {ksud_bin} (using device ksud if present).")
+        warn(f"Optional binary not found locally: {ksud_bin}")
 
     if susfs_bin.is_file():
         run_cmd([adb_bin, "push", str(susfs_bin), "/data/local/tmp/ksu_susfs"], check=True)
@@ -368,7 +368,7 @@ def cmd_install_userspace(profile: dict[str, Any], codename: str, adb_bin: str) 
             "mkdir -p /data/adb/ksu/bin && cp /data/local/tmp/ksu_susfs /data/adb/ksu/bin/ksu_susfs && chmod 755 /data/adb/ksu/bin/ksu_susfs && rm -f /data/local/tmp/ksu_susfs",
             su=True,
         )
-        ok("Installed ksu_susfs.")
+        ok(T("susfs_ok"))
 
 
 def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -389,7 +389,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             continue
         mod_id, ver, src, _phase, req = parts[:5]
         if f'"{mod_id}"' in installed_json:
-            ok(f"Module {mod_id}: already installed")
+            ok(T("mod_exists", mod=mod_id))
             continue
 
         zip_path: Path | None = None
@@ -415,35 +415,39 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                 zip_path = _download_github_asset(repo, ".zip", mod_dir, hint=hint)
 
         if zip_path is None:
-            msg = f"Module {mod_id} ({ver}) archive missing ({src})"
             if req == "1":
-                warn(msg)
+                warn(T("mod_missing_req", mod=mod_id, ver=ver, src=src))
                 missing_required += 1
             else:
-                log(f"Skipping optional {msg}")
+                log(T("mod_skip_opt", mod=mod_id, ver=ver, src=src))
             continue
 
         if dry_run:
             log(f"[DRY-RUN] Would install module {mod_id} from {zip_path.name}")
             continue
 
+        if mod_id == "integrity-box":
+            adb_shell(adb_bin, "mkdir -p /data/adb/Box-Brain && touch /data/adb/Box-Brain/skip", su=True, check=False)
+
         remote_zip = f"/data/local/tmp/{zip_path.name}"
         run_cmd([adb_bin, "push", str(zip_path), remote_zip], check=True)
         res = run_cmd(
-            [adb_bin, "shell", f"su -c '/data/adb/ksud module install \"{remote_zip}\" && rm -f \"{remote_zip}\"'"],
+            [adb_bin, "shell", f"su -c '/data/adb/ksud module install \"{remote_zip}\" </dev/null && rm -f \"{remote_zip}\"'"],
             check=False,
+            input_text="",
+            timeout=180,
         )
         if res.returncode != 0:
             adb_shell(adb_bin, f"rm -f '{remote_zip}'", su=True, check=False)
             if req == "1":
-                die(f"Failed to install required module {mod_id}:\n{res.stdout}\n{res.stderr}")
-            warn(f"Optional module {mod_id} failed to install; skipping.")
+                die(T("mod_install_fail", mod=mod_id, out=f"{res.stdout}\n{res.stderr}".strip()))
+            warn(T("mod_opt_fail", mod=mod_id))
             continue
-        ok(f"Installed module {mod_id} ({zip_path.name})")
+        ok(T("mod_installed", mod=mod_id, file=zip_path.name))
 
         # Hybrid-Mount metamodule requires a reboot before KernelSU-Next allows installing other modules
         if mod_id == "hybrid_mount":
-            log("Hybrid-Mount metamodule installed — rebooting once to activate it...")
+            log(T("mod_reboot_hm"))
             run_cmd([adb_bin, "reboot"], check=True)
             wait_for_adb(adb_bin, timeout_sec=180)
             installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
@@ -452,7 +456,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
         adb_shell(adb_bin, "/data/adb/ksud module risk enable || true", su=True, check=False)
 
     if missing_required and not dry_run:
-        die(f"Missing {missing_required} required module(s); aborting instead of silently skipping.")
+        die(T("mod_missing_abort", count=missing_required))
 
 
 def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -467,7 +471,7 @@ def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *,
             continue
         pkg, src_type, src_val = parts[:3]
         if f"package:{pkg}" in installed_pkgs:
-            ok(f"App {pkg}: already installed")
+            ok(T("app_exists", pkg=pkg))
             continue
 
         apk_path: Path | None = None
@@ -483,7 +487,7 @@ def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *,
                 apk_path = _download_github_asset(src_val, ".apk", apps_dir)
 
         if apk_path is None:
-            warn(f"App {pkg} not found locally ({src_val}); install manually if needed.")
+            warn(T("app_not_found", pkg=pkg, src=src_val))
             continue
 
         if dry_run:
@@ -491,7 +495,7 @@ def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *,
             continue
 
         run_cmd([adb_bin, "install", "-r", "--no-incremental", str(apk_path)], check=True)
-        ok(f"Installed {pkg} ({apk_path.name})")
+        ok(T("app_installed", pkg=pkg, file=apk_path.name))
 
 
 def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -599,7 +603,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             su=True,
             check=False,
         )
-        ok("Applied PIF profile.")
+        ok(T("pif_applied"))
 
     adb_shell(
         adb_bin,
@@ -656,7 +660,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
         su=True,
         check=False,
     )
-    ok("Detector hardening applied (IB, PIF, KSU features, SUSFS, HMA).")
+    ok(T("detectors_ok"))
 
 
 def main() -> int:
