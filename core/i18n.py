@@ -57,6 +57,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "need_root_or_recovery_for_pull": "Stock non-rooted Android blocks reading the {partition} partition over ADB.\nOptions:\n  1. Boot temporary custom recovery (fastboot boot twrp.img) and re-run ./install.sh\n  2. Or pass a stock image / Fastboot ROM .tgz manually: --patch-boot <path>",
         "already_installed": "Everything is already installed and configured (root, modules, apps, settings, OTA auto-patcher, detectors). No changes needed!",
         "grant_shell_su": "KernelSU-Next Manager is installed on your phone.\nOpen 'KernelSU Next' -> Superuser -> enable root for 'Shell', and setup will continue automatically...",
+        "auto_require_adb": "Automatic setup (--auto) must start from Android (ADB), not Fastboot.\nBoot into Android, enable Developer Options -> USB Debugging, authorize this PC, and re-run ./install.sh.\n(If you only want to flash init_boot in Fastboot, use: --flash)",
     },
     "ru": {
         "using_profile": "Профиль ОС: {profile} ({os_name}) | Кодовое имя устройства: {codename}",
@@ -102,6 +103,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "need_root_or_recovery_for_pull": "На чистом стоковом Android без root/recovery система запрещает чтение раздела {partition} по ADB.\nВарианты:\n  1. Загрузите временный TWRP/OrangeFox (fastboot boot twrp.img) и снова запустите ./install.sh\n  2. Либо укажите стоковый образ или архив прошивки вручную: --patch-boot <путь>",
         "already_installed": "Всё уже успешно установлено и настроено (root, модули, приложения, настройки, OTA-автопатчер, детекторы). Повторная установка не требуется!",
         "grant_shell_su": "Менеджер KernelSU-Next установлен на телефон.\nОткройте «KernelSU Next» -> Суперпользователь -> включите root для «Shell», и установка продолжится автоматически...",
+        "auto_require_adb": "Автоматическая настройка (--auto) должна запускаться из Android (ADB), а не из Fastboot.\nЗагрузитесь в Android, включите «Для разработчиков -> Отладка по USB», разрешите подключение с этого ПК и повторите ./install.sh.\n(Если нужно только прошить init_boot из Fastboot, используйте: --flash)",
     },
     "zh-CN": {
         "using_profile": "系统配置: {profile} ({os_name}) | 设备代号: {codename}",

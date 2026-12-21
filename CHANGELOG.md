@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.0.2 (2026-12-21)
+- **ADB-First `--auto` Guard:** `--auto` (default `./install.sh` / `install.bat` mode) now requires starting from Android (ADB) with USB Debugging authorized, instead of flashing in Fastboot and hanging when ADB is not yet enabled on a fresh ROM (`--flash` remains available for manual Fastboot flashing).
 - **Power Menu Fix:** Fixed `power_button_long_press` in `core/pocoroot.py`, `zz-pocoroot-gestures.sh`, and `config/settings/ota-heal.sh` from `0` (`LONG_PRESS_POWER_NOTHING`) to `1` (`LONG_PRESS_POWER_GLOBAL_ACTIONS`) so long-pressing the power button reliably opens the power off / reboot menu.
 - **Self-Healing & Retry Guard:** Added `verify_and_heal_settings()` in `core/pocoroot.py` (verifies `power_button_long_press=1`, `long_press_power_key=none`, `double_click_power_key=turn_on_torch`, `dumpsys window policy` `LONG_PRESS_POWER_GLOBAL_ACTIONS`, and `755` permissions on boot scripts, auto-healing any drift), automatic single-retry on transient ADB/step failures in `--auto`, and post-reboot final verification.
 - **Regression Checks:** Added `power_button_long_press 1` invariant check in `tools/verify_repo.py` and `test_verify_and_heal_settings_fixes_power_button_drift` in `tests/test_pocoroot.py`.

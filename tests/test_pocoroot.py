@@ -372,6 +372,18 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("kknd-sus_path.txt" in " ".join(c[0][0]) for c in m_run.call_args_list))
             self.assertTrue(any("/data/adb/susfs4ksu/sus_path.txt" in s for s in sh_cmds))
 
+    def test_auto_requires_adb_and_rejects_fastboot_start(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        with mock.patch.object(sys, "argv", ["pocoroot.py", "--auto"]), \
+             mock.patch.object(pocoroot, "find_tool", side_effect=lambda name, _root: name), \
+             mock.patch.object(pocoroot, "resolve_profile_and_device", return_value=(profile, "onyx")), \
+             mock.patch.object(pocoroot, "is_stack_installed", return_value=False), \
+             mock.patch.object(pocoroot, "adb_available", return_value=False), \
+             mock.patch.object(pocoroot, "fastboot_available", return_value=True):
+            with self.assertRaises(SystemExit) as ctx:
+                pocoroot.main()
+            self.assertEqual(ctx.exception.code, 1)
+
 
 class TestToolsLayer(unittest.TestCase):
     def test_update_stack_never_downgrades(self) -> None:

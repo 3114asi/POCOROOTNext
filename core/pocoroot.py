@@ -1132,12 +1132,13 @@ def main() -> int:
             ok(T("already_installed"))
             return 0
 
-        if fastboot_available(fastboot_bin):
-            cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
+        if not adb_available(adb_bin):
+            if fastboot_available(fastboot_bin) and not args.dry_run:
+                die(T("auto_require_adb"), 1)
             if not args.dry_run:
-                log(T("wait_adb"))
-                wait_for_adb(adb_bin, timeout_sec=180)
-        elif adb_available(adb_bin) and not adb_has_root(adb_bin):
+                die(T("no_device_connect"), 1)
+
+        if adb_available(adb_bin) and not adb_has_root(adb_bin):
             dev_meta = find_device_boot(profile, codename)
             boot_dir = Path(dev_meta["_dir"]) if dev_meta else (Path(profile["_dir"]) / "boots" / codename)
             flashed_marker = boot_dir / ".flashed"
