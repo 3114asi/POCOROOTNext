@@ -633,7 +633,7 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         # Launcher: disable minus-screen (Google Discover) on swipe right; swipe down -> notification shade
         "settings put system open_personal_assistant 0",
         "settings put system switch_personal_assistant none",
-        "settings put system com.miui.home.preferences.launcher_pulldown_gesture pull_down_notification_bar",
+        "settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar",
         # Control Center QS tiles
         "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
         "settings put system tile_host_edited_by_user 1",
@@ -650,6 +650,22 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
 
     for c in cmds:
         adb_shell(adb_bin, c, su=True, check=False)
+
+    # Persist power button & launcher gestures across HyperOS reboots
+    adb_shell(
+        adb_bin,
+        "mkdir -p /data/adb/boot-completed.d && cat > /data/adb/boot-completed.d/zz-pocoroot-gestures.sh <<'EOF'\n"
+        "#!/system/bin/sh\n"
+        "[ \"$(settings get system double_click_power_key)\" = \"turn_on_torch\" ] || settings put system double_click_power_key turn_on_torch\n"
+        "[ \"$(settings get system support_double_press_mode)\" = \"1\" ] || settings put system support_double_press_mode 1\n"
+        "[ \"$(settings get system long_press_power_key)\" = \"none\" ] || settings put system long_press_power_key none\n"
+        "[ \"$(settings get system open_personal_assistant)\" = \"0\" ] || settings put system open_personal_assistant 0\n"
+        "[ \"$(settings get system com.miui.home.preferences.launcher_pulldown_gesture)\" = \"notification_bar\" ] || settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar\n"
+        "EOF\n"
+        "chmod 755 /data/adb/boot-completed.d/zz-pocoroot-gestures.sh && sync",
+        su=True,
+        check=False,
+    )
 
     vol_script = REPO_ROOT / "config" / "settings" / "volume-safety.sh"
     if vol_script.is_file():
