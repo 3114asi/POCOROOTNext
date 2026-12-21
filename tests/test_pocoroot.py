@@ -324,6 +324,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             fake_zip = Path(tmp) / "Hybrid-Mount.zip"
             with zipfile.ZipFile(fake_zip, "w") as zf:
                 zf.writestr("module.prop", "id=hybrid_mount\n")
+                zf.writestr("sepolicy.rule", "allow init * * *\n")
 
             with mock.patch.object(pocoroot, "verify_adb"), \
                  mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
@@ -335,6 +336,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
                 self.assertEqual(m_wait.call_count, 2)
                 cmds = [" ".join(c[0][0]) for c in m_run.call_args_list]
                 self.assertTrue(any("/data/adb/ksud module install" in c for c in cmds))
+                self.assertTrue(any("zn_sepolicy.rule" in c for c in cmds))
                 self.assertTrue(any("adb reboot" in c for c in cmds))
                 self.assertTrue(any("/data/adb/ksud module list" in str(c) for c in m_sh.call_args_list))
                 self.assertTrue(any("/data/adb/ksud module risk disable" in str(c) for c in m_sh.call_args_list))

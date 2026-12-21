@@ -575,6 +575,24 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             continue
         ok(T("mod_installed", mod=mod_id, file=zip_path.name))
 
+        # Hybrid Mount metainstall fails to mv sepolicy.rule into zygisksu (Permission denied),
+        # causing zn-daemon64 verify1 to abort with "Module files corrupted".
+        if mod_id == "zygisksu" and zipfile.is_zipfile(zip_path):
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                if "sepolicy.rule" in zf.namelist():
+                    with tempfile.TemporaryDirectory() as tmp_sp:
+                        sp_local = Path(tmp_sp) / "sepolicy.rule"
+                        sp_local.write_bytes(zf.read("sepolicy.rule"))
+                        run_cmd([adb_bin, "push", str(sp_local), "/data/local/tmp/zn_sepolicy.rule"], check=True)
+                    adb_shell(
+                        adb_bin,
+                        "for d in /data/adb/modules_update/zygisksu /data/adb/modules/zygisksu; do "
+                        "  [ -d \"$d\" ] && cp -f /data/local/tmp/zn_sepolicy.rule \"$d/sepolicy.rule\" && chmod 644 \"$d/sepolicy.rule\"; "
+                        "done; rm -f /data/local/tmp/zn_sepolicy.rule",
+                        su=True,
+                        check=False,
+                    )
+
         # Hybrid-Mount metamodule requires a reboot before KernelSU-Next allows installing other modules
         if mod_id == "hybrid_mount":
             log(T("mod_reboot_hm"))
@@ -1075,10 +1093,11 @@ def verify_and_heal_settings(adb_bin: str) -> None:
     )
 
     mods_raw = str(adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False) or "")
-    if '"id": "zygisksu"' in mods_raw and '"enabled": "false"' in mods_raw:
-        warn("Zygisk Next (zygisksu) was disabled after boot; re-enabling...")
+    if '"id": "zygisksu"' in mods_raw and ('"enabled": "false"' in mods_raw or "corrupted" in mods_raw.lower() or "failed" in mods_raw.lower()):
+        warn("Zygisk Next (zygisksu) was disabled or reported an error after boot; re-enabling...")
         adb_shell(
             adb_bin,
+            "[ -f /data/adb/modules/zygisksu/module.prop.orig ] && cp -f /data/adb/modules/zygisksu/module.prop.orig /data/adb/modules/zygisksu/module.prop; "
             "rm -f /data/adb/zygisksu/.injecting /data/adb/zygisksu/.abort_msg /data/adb/modules/zygisksu/disable && "
             "/data/adb/ksud module enable zygisksu >/dev/null 2>&1 || true",
             su=True,
