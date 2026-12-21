@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -1286,9 +1287,54 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             check=True,
         )
 
+    kknd_scope = pdir / "detectors" / "kknd-scope.json"
+    ib_dir = str(
+        adb_shell(
+            adb_bin,
+            "for d in /data/adb/modules/integrity-box /data/adb/modules/playintegrityfix; do "
+            "[ -f \"$d/toolkit/HMA-OOS.json\" ] && { echo \"$d\"; break; }; done",
+            su=True,
+            check=False,
+        )
+        or ""
+    ).strip()
+    if kknd_scope.is_file() and ib_dir.startswith("/"):
+        with tempfile.TemporaryDirectory() as hma_tmp:
+            hma_local = Path(hma_tmp) / "HMA-OOS.json"
+            adb_shell(
+                adb_bin,
+                f"cp {shlex.quote(ib_dir + '/toolkit/HMA-OOS.json')} /data/local/tmp/HMA-OOS.json && chmod 644 /data/local/tmp/HMA-OOS.json",
+                su=True,
+                check=False,
+            )
+            cp_pull = run_cmd([adb_bin, "pull", "/data/local/tmp/HMA-OOS.json", str(hma_local)], check=False)
+            if cp_pull.returncode == 0 and hma_local.is_file():
+                try:
+                    hma_cfg = json.loads(hma_local.read_text(encoding="utf-8"))
+                    scope_obj = json.loads(kknd_scope.read_text(encoding="utf-8"))
+                    hma_cfg.setdefault("scope", {})["com.juanma0511.rootdetector"] = scope_obj
+                    hma_local.write_text(json.dumps(hma_cfg, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                    run_cmd([adb_bin, "push", str(hma_local), "/data/local/tmp/HMA-OOS.json"], check=True)
+                    adb_shell(
+                        adb_bin,
+                        f"cp /data/local/tmp/HMA-OOS.json {shlex.quote(ib_dir + '/toolkit/HMA-OOS.json')} && "
+                        f"([ -f {shlex.quote(ib_dir + '/webroot/common_scripts/hma.sh')} ] && sh {shlex.quote(ib_dir + '/webroot/common_scripts/hma.sh')} >/dev/null 2>&1 || true) && "
+                        "rm -f /data/local/tmp/HMA-OOS.json",
+                        su=True,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+
+    hma_src = f"{ib_dir}/toolkit/HMA-OOS.json" if ib_dir.startswith("/") else "/data/adb/modules/integrity-box/toolkit/HMA-OOS.json"
     adb_shell(
         adb_bin,
-        "for f in /data/misc/hide_my_applist_*/config.json; do [ -f \"$f\" ] && chown system:system \"$f\" && chmod 666 \"$f\"; done; "
+        "for d in /data/misc/hide_my_applist_*; do "
+        "[ -d \"$d\" ] || continue; "
+        f"[ ! -f \"$d/config.json\" ] && [ -f {shlex.quote(hma_src)} ] && cp {shlex.quote(hma_src)} \"$d/config.json\"; "
+        "[ -f \"$d/config.json\" ] && chown system:system \"$d/config.json\" && chmod 666 \"$d/config.json\"; "
+        "printf '{\"filterCounts\":{}}' > \"$d/filter_count.json\" && chown system:system \"$d/filter_count.json\" && chmod 666 \"$d/filter_count.json\"; "
+        "done; "
         "am force-stop com.google.android.gms >/dev/null 2>&1 || true; "
         "am force-stop com.google.android.gms.unstable >/dev/null 2>&1 || true; "
         "am force-stop com.android.vending >/dev/null 2>&1 || true",

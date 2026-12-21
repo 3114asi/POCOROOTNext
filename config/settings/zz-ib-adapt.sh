@@ -39,3 +39,11 @@ if [ -s "$STATE_IB/pif.prop" ]; then
         echo "[$(date '+%F %T')] adapted $IB_MOD (versionCode=$VER) -> $PIF_DST" >> "$LOG"
     fi
 fi
+
+# Ensure HMA-OSS config.json & filter_count.json remain R/W for system_server (HMA-Service)
+for d in /data/misc/hide_my_applist_*; do
+    [ -d "$d" ] || continue
+    [ -f "$d/config.json" ] && chown system:system "$d/config.json" 2>/dev/null && chmod 666 "$d/config.json" 2>/dev/null
+    [ -f "$d/filter_count.json" ] || printf '{"filterCounts":{}}' > "$d/filter_count.json" 2>/dev/null
+    [ -f "$d/filter_count.json" ] && chown system:system "$d/filter_count.json" 2>/dev/null && chmod 666 "$d/filter_count.json" 2>/dev/null
+done
