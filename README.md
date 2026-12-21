@@ -92,7 +92,7 @@ Keep the phone unlocked and connected in **Android (ADB mode)**, then run:
   ./install.sh
   ```
 
-> 💡 The script will automatically download and patch `init_boot.img`, reboot into Fastboot to flash it, boot back into Android, remove ads/bloatware, install all modules, apply settings, and reboot once more. *(Do not disconnect the USB cable until the script prints `finished`.)*
+> 💡 The script will automatically download and patch `init_boot.img`, reboot into Fastboot to flash it, boot back into Android, remove ads/bloatware, install all modules, apply settings, run a final debloat pass (catching any Play Store / GetApps background installs), and reboot once more. *(Do not disconnect the USB cable until the script prints `finished`.)*
 
 ### 3. Essential Flags
 | Flag | What it does |

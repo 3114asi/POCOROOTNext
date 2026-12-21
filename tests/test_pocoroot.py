@@ -531,6 +531,30 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
                 pocoroot.main()
             self.assertEqual(ctx.exception.code, 1)
 
+    def test_auto_runs_final_debloat_before_reboot(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        events: list[str] = []
+        with mock.patch.object(sys, "argv", ["pocoroot.py", "--auto"]), \
+             mock.patch.object(pocoroot, "find_tool", side_effect=lambda name, _root: name), \
+             mock.patch.object(pocoroot, "resolve_profile_and_device", return_value=(profile, "onyx")), \
+             mock.patch.object(pocoroot, "is_stack_installed", return_value=False), \
+             mock.patch.object(pocoroot, "adb_available", return_value=True), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "ensure_ksu_manager_and_shell_su"), \
+             mock.patch.object(pocoroot, "cmd_install_userspace"), \
+             mock.patch.object(pocoroot, "cmd_debloat", side_effect=lambda *a, **kw: events.append("debloat")), \
+             mock.patch.object(pocoroot, "cmd_modules"), \
+             mock.patch.object(pocoroot, "cmd_xposed_and_apps"), \
+             mock.patch.object(pocoroot, "cmd_settings"), \
+             mock.patch.object(pocoroot, "cmd_detectors", side_effect=lambda *a, **kw: events.append("detectors")), \
+             mock.patch.object(pocoroot, "run_cmd", side_effect=lambda cmd, **kw: events.append(" ".join(cmd))), \
+             mock.patch.object(pocoroot, "wait_for_adb"), \
+             mock.patch.object(pocoroot, "verify_and_heal_settings", return_value=False), \
+             mock.patch.object(pocoroot, "cmd_check"):
+            rc = pocoroot.main()
+        self.assertEqual(rc, 0)
+        self.assertEqual(events, ["debloat", "detectors", "debloat", "adb reboot"])
+
 
 class TestToolsLayer(unittest.TestCase):
     def test_update_stack_never_downgrades(self) -> None:

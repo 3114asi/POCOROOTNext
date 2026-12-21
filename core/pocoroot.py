@@ -1528,6 +1528,8 @@ def main() -> int:
         ui.step_header(7, 7, "Detector Hardening (PIF, SUSFS, HMA)")
         _run_step("Detector Hardening", lambda: cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run))
         if not args.dry_run:
+            log("Running final debloat pass before reboot...")
+            _run_step("Final Debloat", lambda: cmd_debloat(profile, codename, adb_bin, dry_run=args.dry_run))
             log("Rebooting to apply wallpaper, AOD, blur, and detector hardening...")
             run_cmd([adb_bin, "reboot"], check=True)
             wait_for_adb(adb_bin, timeout_sec=180)
