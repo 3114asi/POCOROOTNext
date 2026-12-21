@@ -26,6 +26,7 @@ from adb_fastboot import (  # noqa: E402
 )
 from boot_patcher import (  # noqa: E402
     download_stock_boot_from_release,
+    ensure_ksud,
     patch_init_boot,
     pull_boot_from_device,
 )
@@ -267,7 +268,7 @@ def is_stack_installed(adb_bin: str) -> bool:
     if not adb_available(adb_bin) or not adb_has_root(adb_bin):
         return False
 
-    installed_mods = adb_shell(adb_bin, "ksud module list", su=True, check=False)
+    installed_mods = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
     for line in _read_lines(REPO_ROOT / "config" / "modules.lock"):
         parts = line.split("|")
         if len(parts) >= 5 and parts[4] == "1":
@@ -335,7 +336,7 @@ def cmd_install_userspace(profile: dict[str, Any], codename: str, adb_bin: str) 
         die("Root (su) is required. Flash patched init_boot.img and reboot first.")
 
     userspace_dir = REPO_ROOT / "userspace"
-    ksud_bin = userspace_dir / "ksud-uapi6-arm64"
+    ksud_bin = ensure_ksud(REPO_ROOT)
     susfs_bin = userspace_dir / "ksu_susfs-arm64"
     kmi = profile["os"].get("kernel_kmi", "android15-6.6")
 
@@ -368,7 +369,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
 
     mod_dir = REPO_ROOT / "userspace" / "modules"
     mod_dir.mkdir(parents=True, exist_ok=True)
-    installed_json = adb_shell(adb_bin, "ksud module list", su=True, check=False)
+    installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
 
     for line in _read_lines(REPO_ROOT / "config" / "modules.lock"):
         parts = line.split("|")
@@ -415,7 +416,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
 
         remote_zip = f"/data/local/tmp/{zip_path.name}"
         run_cmd([adb_bin, "push", str(zip_path), remote_zip], check=True)
-        adb_shell(adb_bin, f"ksud module install '{remote_zip}' && rm -f '{remote_zip}'", su=True)
+        adb_shell(adb_bin, f"/data/adb/ksud module install '{remote_zip}' && rm -f '{remote_zip}'", su=True)
         ok(f"Installed module {mod_id} ({zip_path.name})")
 
 
@@ -567,7 +568,10 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
 
     adb_shell(
         adb_bin,
-        "ksud feature set kernel_umount 1; ksud feature set selinux_hide 1; ksud feature set avc_spoof 1; ksud feature save",
+        "/data/adb/ksud feature set kernel_umount 1; "
+        "/data/adb/ksud feature set selinux_hide 1; "
+        "/data/adb/ksud feature set avc_spoof 1; "
+        "/data/adb/ksud feature save",
         su=True,
         check=False,
     )
@@ -576,7 +580,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
         run_cmd([adb_bin, "push", str(miui_prof), "/data/local/tmp/miui-home-profile.json"], check=True)
         adb_shell(
             adb_bin,
-            "ksud profile set /data/local/tmp/miui-home-profile.json; rm -f /data/local/tmp/miui-home-profile.json",
+            "/data/adb/ksud profile set /data/local/tmp/miui-home-profile.json; rm -f /data/local/tmp/miui-home-profile.json",
             su=True,
             check=False,
         )
@@ -757,7 +761,6 @@ def main() -> int:
                     cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
                     log(T("wait_adb"))
                     wait_for_adb(adb_bin, timeout_sec=180)
-            ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run)
 
         ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run)
         cmd_install_userspace(profile, codename, adb_bin)
