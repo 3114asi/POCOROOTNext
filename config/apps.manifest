@@ -1,7 +1,7 @@
 # POCOROOTNext — Base Minimum Companion & Xposed Apps
 # Only standard root/module companion apps (HMA-OSS APK is installed by its KSU module ZIP).
 # Format: package_id|source_type|source_value
-com.rifsxd.ksunext|github|KernelSU-Next/KernelSU-Next
+com.rifsxd.ksunext|github|3114asi/POCOROOTNext@tools
 dev.okhsunrog.vpnhide|github|okhsunrog/vpnhide
 io.github.hyperisland|github|1812z/HyperIsland
 io.github.auag0.hidemocklocation|github|auag0/HideMockLocation

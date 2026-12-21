@@ -235,7 +235,7 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
 
 
 def ensure_ksu_manager_and_shell_su(adb_bin: str, *, dry_run: bool = False) -> None:
-    """Install KernelSU-Next Manager APK if missing and wait for user to grant Shell root."""
+    """Install KernelSU-Next Manager APK (33455+) if missing and wait for user to grant Shell root."""
     if adb_has_root(adb_bin) or dry_run:
         return
 
@@ -243,7 +243,9 @@ def ensure_ksu_manager_and_shell_su(adb_bin: str, *, dry_run: bool = False) -> N
     if "package:com.rifsxd.ksunext" not in pkgs:
         apps_dir = REPO_ROOT / "userspace" / "apps"
         apps_dir.mkdir(parents=True, exist_ok=True)
-        apk = _download_github_asset("KernelSU-Next/KernelSU-Next", ".apk", apps_dir)
+        apk = _download_github_asset("3114asi/POCOROOTNext", ".apk", apps_dir, tag="tools")
+        if apk is None:
+            apk = _download_github_asset("KernelSU-Next/KernelSU-Next", ".apk", apps_dir)
         if apk and apk.is_file():
             run_cmd([adb_bin, "install", "-r", "--no-incremental", str(apk)], check=True)
             ok(T("app_installed", pkg="com.rifsxd.ksunext", file=apk.name))
@@ -290,8 +292,12 @@ def is_stack_installed(adb_bin: str) -> bool:
     return marker_check.strip() == "OK"
 
 
-def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "") -> Path | None:
-    api_url = f"https://api.github.com/repos/{repo}/releases/latest"
+def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "", tag: str = "") -> Path | None:
+    api_url = (
+        f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+        if tag
+        else f"https://api.github.com/repos/{repo}/releases/latest"
+    )
     try:
         req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
         with urllib.request.urlopen(req, timeout=30) as resp:
@@ -434,7 +440,11 @@ def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *,
             if candidate.is_file():
                 apk_path = candidate
         elif src_type == "github":
-            apk_path = _download_github_asset(src_val, ".apk", apps_dir)
+            if "@" in src_val:
+                gh_repo, gh_tag = src_val.split("@", 1)
+                apk_path = _download_github_asset(gh_repo, ".apk", apps_dir, tag=gh_tag)
+            else:
+                apk_path = _download_github_asset(src_val, ".apk", apps_dir)
 
         if apk_path is None:
             warn(f"App {pkg} not found locally ({src_val}); install manually if needed.")

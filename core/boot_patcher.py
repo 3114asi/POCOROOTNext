@@ -58,23 +58,29 @@ def ensure_host_ksud(repo_root: Path) -> Path | None:
 
 
 def ensure_ksud(repo_root: Path) -> Path:
-    """Locate local ksud binary or download latest KernelSU-Next ksud to userspace/."""
+    """Locate local ksud-uapi6-arm64 (33455+) or download from POCOROOTNext 'tools' release."""
     local = repo_root / "userspace" / "ksud-uapi6-arm64"
     if local.is_file():
         return local
 
-    api_url = "https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest"
-    req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    for asset in data.get("assets", []):
-        name = asset.get("name", "")
-        if "ksud" in name and ("aarch64" in name or "arm64" in name):
-            local.parent.mkdir(parents=True, exist_ok=True)
-            print(f"[*] Downloading {name} from KernelSU-Next...")
-            urllib.request.urlretrieve(asset["browser_download_url"], local)
-            local.chmod(0o755)
-            return local
+    for api_url in (
+        "https://api.github.com/repos/3114asi/POCOROOTNext/releases/tags/tools",
+        "https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest",
+    ):
+        try:
+            req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for asset in data.get("assets", []):
+                name = asset.get("name", "")
+                if name == "ksud-uapi6-arm64" or ("ksud" in name and ("aarch64" in name or "arm64" in name)):
+                    local.parent.mkdir(parents=True, exist_ok=True)
+                    print(f"[*] Downloading {name}...")
+                    urllib.request.urlretrieve(asset["browser_download_url"], local)
+                    local.chmod(0o755)
+                    return local
+        except Exception:
+            continue
     raise FileNotFoundError(f"Could not find or download ksud into {local}")
 
 
@@ -352,27 +358,7 @@ def patch_init_boot(
         local_stock = work / "stock_init_boot.img"
         shutil.copy2(stock_img, local_stock)
 
-        # Prefer official native host ksud boot-patch --allow-shell on Linux/macOS
-        host_ksud = ensure_host_ksud(repo_root)
-        if host_ksud and host_ksud.is_file():
-            subprocess.run(
-                [
-                    str(host_ksud),
-                    "boot-patch",
-                    "-b", str(local_stock),
-                    "--kmi", kmi,
-                    "--allow-shell",
-                    "--force-feature", "su_compat=1",
-                    "--force-feature", "shell_su_adb_only=0",
-                    "-o", str(out_img.parent),
-                    "--out-name", out_img.name,
-                ],
-                check=True,
-                capture_output=True,
-            )
-            return out_img
-
-        # Fallback for Windows (or offline): magiskboot + embedded ksuinit/kernelsu.ko + ksu_config
+        # Use ksud-uapi6-arm64 (33455+ with Android 17 / 6.6.118 support) + magiskboot + ksu_config
         ksud_path = ksud_bin if (ksud_bin and ksud_bin.is_file()) else ensure_ksud(repo_root)
         magiskboot = ensure_magiskboot(repo_root)
         ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=kmi_hint)
