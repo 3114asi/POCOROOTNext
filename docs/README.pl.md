@@ -17,12 +17,12 @@
 
 ## 📥 Szybki Start
 
-1. Pobierz archiwum dla swojego modelu (np. `POCOROOTNext-POCOF7_HOS4.zip`) z GitHub Releases i rozpakuj.
+1. Pobierz archiwum dla swojego modelu (np. `POCOROOTNext-onyx_HOS4.zip`) z GitHub Releases i rozpakuj.
 2. Podłącz telefon przez USB (Fastboot lub debugowanie USB).
 3. Uruchom:
 
-* **Windows:** `install.bat --profile POCOF7_HOS4 --auto`
-* **Linux / macOS:** `./install.sh --profile POCOF7_HOS4 --auto`
+* **Windows:** `install.bat --profile onyx_HOS4 --auto`
+* **Linux / macOS:** `./install.sh --profile onyx_HOS4 --auto`
 
 ---
 
@@ -30,7 +30,7 @@
 
 | Flag / Command | Description |
 | :--- | :--- |
-| `--profile <ID>` | Select device profile manually (e.g. `POCOF7_HOS4`). Auto-detected if omitted. |
+| `--profile <ID>` | Select device profile manually (e.g. `onyx_HOS4`). Auto-detected if omitted. |
 | `--list-profiles` | List all supported device & OS profiles. |
 | `--check` | Read-only check: verifies device model, HyperOS version, `ksud`, and SUSFS. |
 | `--patch-boot <init_boot.img>` | Patch stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`). |

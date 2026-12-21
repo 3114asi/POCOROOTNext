@@ -23,7 +23,7 @@ Setting up a freshly flashed **POCO / Xiaomi HyperOS** smartphone manually takes
 
 **POCOROOTNext** turns the entire clean-install workflow into **one safe, automated command**:
 
-* 🛡️ **Zero-Brick Model Guard:** Before flashing or modifying anything, `device_guard.py` checks `fastboot getvar product` and `adb getprop ro.product.device` against the selected profile (e.g. `POCOF7_HOS4` → `onyx`). Flashing an image from the wrong phone is **impossible**.
+* 🛡️ **Zero-Brick Model Guard:** Before flashing or modifying anything, `device_guard.py` checks `fastboot getvar product` and `adb getprop ro.product.device` against the selected profile (e.g. `onyx_HOS4` → `onyx`). Flashing an image from the wrong phone is **impossible**.
 * 💻 **Truly Cross-Platform:** Pure Python 3 standard-library orchestrator (`core/pocoroot.py`) with `install.bat` (Windows) and `install.sh` (Linux / macOS).
 * 🧹 **Base Minimum Only:** Keeps **100% of standard Xiaomi/Google apps** (Updater, Cleaner, Dialer, Messages, Gallery, Camera, Play Store) while removing ads, MSA, analytics, and preloaded games. Zero third-party personal bloat.
 * 🧩 **Full Module & Detector Stack:** Installs and configures **KernelSU-Next (uapi 6)**, **SUSFS 2.3.0**, **Hybrid-Mount**, **Zygisk-Next**, **Vector**, **HMA-OSS**, **Integrity-Box**, **Keybox AutoPilot**, **VPN Hide**, and **POCOCNLauncher**.
@@ -49,7 +49,7 @@ Every device and HyperOS branch has its own isolated profile with its own `boot`
 
 | Profile ID | Device | Codename | OS / Android | Root / KMI | Status |
 | :--- | :--- | :---: | :--- | :--- | :---: |
-| **`POCOF7_HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Ready |
+| **`onyx_HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Ready |
 | `_template` | *Any POCO / Xiaomi* | `custom` | HyperOS 3 / 4 | Extensible profile template | 🧩 Template |
 
 > 💡 **Want to add another phone?** Copy `profiles/_template/` to `profiles/<MODEL>_HOS<VER>/`, set `codename` and `rom_prefix` in `profile.json`, and place the device's `init_boot.img` in `boot/`.
@@ -59,7 +59,7 @@ Every device and HyperOS branch has its own isolated profile with its own `boot`
 ## 📥 Quick Start (Windows · macOS · Linux)
 
 ### 1. Download & Extract
-Download the release archive for your device (e.g. `POCOROOTNext-POCOF7_HOS4.zip`) from [**GitHub Releases**](https://github.com/3114asi/POCOROOTNext/releases) and extract it, or clone this repository:
+Download the release archive for your device (e.g. `POCOROOTNext-onyx_HOS4.zip`) from [**GitHub Releases**](https://github.com/3114asi/POCOROOTNext/releases) and extract it, or clone this repository:
 ```bash
 git clone https://github.com/3114asi/POCOROOTNext.git
 cd POCOROOTNext
@@ -70,17 +70,17 @@ Connect your phone via USB (Fastboot mode for flashing, or Android with USB Debu
 
 * **Windows:**
   ```bat
-  install.bat --profile POCOF7_HOS4 --auto
+  install.bat --profile onyx_HOS4 --auto
   ```
 * **Linux / macOS:**
   ```bash
-  ./install.sh --profile POCOF7_HOS4 --auto
+  ./install.sh --profile onyx_HOS4 --auto
   ```
 
 ### 3. Useful Individual Commands & Flags
 | Flag / Command | What it does |
 | :--- | :--- |
-| `--profile <ID>` | Select device profile manually (e.g. `POCOF7_HOS4`). Auto-detected if omitted. |
+| `--profile <ID>` | Select device profile manually (e.g. `onyx_HOS4`). Auto-detected if omitted. |
 | `--list-profiles` | List all supported device & OS profiles |
 | `--check` | Safely verify connected phone model, OS, root (`ksud`), and SUSFS (read-only) |
 | `--patch-boot <init_boot.img>` | Patch a stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`) |
@@ -121,7 +121,7 @@ Behind **POCOROOTNext** are dozens of hours of kernel/LKM testing, Play Integrit
 <details>
 <summary><b>How does the wrong-device protection work?</b></summary>
 
-Before flashing in Fastboot, `core/device_guard.py` queries `fastboot getvar product` and `fastboot getvar unlocked`. In ADB mode, it checks `ro.product.device`, `ro.product.vendor.device`, and `ro.mi.os.version.incremental`. If your connected phone does not match the profile's `codename` (e.g., `onyx` for `POCOF7_HOS4`), the script aborts immediately before any write operation.
+Before flashing in Fastboot, `core/device_guard.py` queries `fastboot getvar product` and `fastboot getvar unlocked`. In ADB mode, it checks `ro.product.device`, `ro.product.vendor.device`, and `ro.mi.os.version.incremental`. If your connected phone does not match the profile's `codename` (e.g., `onyx` for `onyx_HOS4`), the script aborts immediately before any write operation.
 </details>
 
 <details>

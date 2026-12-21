@@ -19,8 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build POCOF7_HOS4 release archive
-        run: python3 tools/build_release.py --profile POCOF7_HOS4
+      - name: Build onyx_HOS4 release archive
+        run: python3 tools/build_release.py --profile onyx_HOS4
       - name: Upload GitHub Release
         uses: softprops/action-gh-release@v2
         with:

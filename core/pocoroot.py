@@ -28,9 +28,8 @@ from adb_fastboot import (  # noqa: E402
 from boot_patcher import patch_init_boot  # noqa: E402
 from device_guard import (  # noqa: E402
     DeviceMismatchError,
-    auto_detect_profile,
     list_profiles,
-    load_profile,
+    resolve_device_profile,
     verify_adb,
     verify_fastboot,
 )
@@ -54,11 +53,7 @@ def die(msg: str, code: int = 1) -> None:
 
 
 def resolve_profile(profile_id: str | None, adb_bin: str, fastboot_bin: str) -> dict[str, Any]:
-    profiles_dir = REPO_ROOT / "profiles"
-    if profile_id:
-        pdir = profiles_dir / profile_id
-        return load_profile(pdir)
-    return auto_detect_profile(profiles_dir, adb_bin, fastboot_bin)
+    return resolve_device_profile(REPO_ROOT / "profiles", adb_bin, fastboot_bin, requested=profile_id)
 
 
 def cmd_list_profiles() -> None:
