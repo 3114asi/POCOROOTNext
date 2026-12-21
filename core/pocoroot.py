@@ -437,7 +437,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                 if mod_id == "vpnhide_kmod":
                     hint = f"kmod-{profile['os'].get('kernel_kmi', 'android15-6.6')}"
                 elif tag == "tools":
-                    hint = mod_id
+                    hint = "IOS.Fonts" if mod_id == "iosfont" else mod_id
                 zip_path = _download_github_asset(repo, ".zip", mod_dir, hint=hint, tag=tag)
 
         if zip_path is None:
@@ -488,6 +488,13 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
 
     if missing_required and not dry_run:
         die(T("mod_missing_abort", count=missing_required))
+
+    if not dry_run:
+        pending = adb_shell(adb_bin, "ls -A /data/adb/modules_update 2>/dev/null", su=True, check=False)
+        if pending:
+            log("Rebooting once to activate installed modules (Vector, CN Launcher, iOS Font, SUSFS)...")
+            run_cmd([adb_bin, "reboot"], check=True)
+            wait_for_adb(adb_bin, timeout_sec=180)
 
 
 def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -672,10 +679,41 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         run_cmd([adb_bin, "push", str(blur_script), "/data/local/tmp/zz-blur.sh"], check=True)
         adb_shell(
             adb_bin,
-            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-blur.sh /data/adb/service.d/zz-blur.sh && chmod 755 /data/adb/service.d/zz-blur.sh && sh /data/adb/service.d/zz-blur.sh && rm -f /data/local/tmp/zz-blur.sh",
+            "mkdir -p /data/adb/post-fs-data.d /data/adb/service.d && "
+            "cp /data/local/tmp/zz-blur.sh /data/adb/post-fs-data.d/zz-blur.sh && "
+            "cp /data/local/tmp/zz-blur.sh /data/adb/service.d/zz-blur.sh && "
+            "chmod 755 /data/adb/post-fs-data.d/zz-blur.sh /data/adb/service.d/zz-blur.sh && "
+            "sh /data/adb/service.d/zz-blur.sh && rm -f /data/local/tmp/zz-blur.sh",
             su=True,
             check=False,
         )
+
+    aod_settings = REPO_ROOT / "config" / "lockscreen" / "aod-settings.txt"
+    if aod_settings.is_file():
+        for raw in aod_settings.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if not line or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if v == "null":
+                continue
+            adb_shell(adb_bin, f"settings put secure {k} '{v.replace(chr(39), chr(39) + chr(92) + chr(39) + chr(39))}'", su=True, check=False)
+        aod_dir = REPO_ROOT / "config" / "lockscreen"
+        aod_tgz = aod_dir / "lockscreen-aod.tgz"
+        if not aod_tgz.is_file():
+            aod_tgz = _download_github_asset("3114asi/POCOROOTNext", ".tgz", aod_dir, hint="lockscreen-aod", tag="tools") or aod_tgz
+        if aod_tgz.is_file():
+            run_cmd([adb_bin, "push", str(aod_tgz), "/data/local/tmp/lockscreen-aod.tgz"], check=True)
+            adb_shell(
+                adb_bin,
+                "AOD=/data/user_de/0/com.miui.aod; mkdir -p \"$AOD\" && "
+                "tar xzf /data/local/tmp/lockscreen-aod.tgz -C \"$AOD\" && "
+                "U=$(stat -c %u \"$AOD\") && chown -R $U:$U \"$AOD/files\" \"$AOD/shared_prefs\" && "
+                "restorecon -R \"$AOD\" >/dev/null 2>&1 || true; "
+                "rm -f /data/local/tmp/lockscreen-aod.tgz",
+                su=True,
+                check=False,
+            )
 
     ime_script = REPO_ROOT / "config" / "settings" / "zz-ime-nav-bar.sh"
     if ime_script.is_file():

@@ -300,7 +300,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
                  mock.patch.object(pocoroot, "run_cmd", return_value=subprocess.CompletedProcess(["adb"], 0)) as m_run, \
                  mock.patch.object(pocoroot, "wait_for_adb") as m_wait:
                 pocoroot.cmd_modules(profile, "onyx", "adb")
-                m_wait.assert_called_once()
+                self.assertEqual(m_wait.call_count, 2)
                 cmds = [" ".join(c[0][0]) for c in m_run.call_args_list]
                 self.assertTrue(any("/data/adb/ksud module install" in c for c in cmds))
                 self.assertTrue(any("adb reboot" in c for c in cmds))
@@ -319,6 +319,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
         profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
         with mock.patch.object(pocoroot, "verify_adb"), \
              mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "_download_github_asset", return_value=None), \
              mock.patch.object(pocoroot, "run_cmd") as m_run, \
              mock.patch.object(pocoroot, "adb_shell") as m_sh:
             pocoroot.cmd_settings(profile, "onyx", "adb")
