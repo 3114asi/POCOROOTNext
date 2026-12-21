@@ -44,6 +44,12 @@ def main() -> int:
     for fname in ("home.webp", "lock.webp", "wallpaper_info.xml"):
         assert (REPO_ROOT / "config" / "wallpaper" / fname).is_file(), f"Missing wallpaper file: {fname}"
 
+    # 8. Run offline unit & integration test suite
+    subprocess.run(
+        [sys.executable, "-m", "unittest", "discover", "-s", str(REPO_ROOT / "tests"), "-v"],
+        check=True,
+    )
+
     print("[+] All POCOROOTNext integrity checks PASSED!")
     return 0
 

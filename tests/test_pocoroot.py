@@ -1,0 +1,265 @@
+"""Comprehensive multi-layer offline unit & integration tests for POCOROOTNext."""
+
+from __future__ import annotations
+
+import io
+import json
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+import zlib
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "core"))
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+import adb_fastboot  # noqa: E402
+import boot_patcher  # noqa: E402
+import build_release  # noqa: E402
+import device_guard  # noqa: E402
+import i18n  # noqa: E402
+import pocoroot  # noqa: E402
+import sync_boots  # noqa: E402
+import update_stack_versions  # noqa: E402
+
+
+class TestAdbFastbootLayer(unittest.TestCase):
+    def test_adb_shell_quoting_and_root_check(self) -> None:
+        cp = subprocess.CompletedProcess(["adb"], 0, stdout="uid=0(root)\r\n", stderr="")
+        with mock.patch.object(adb_fastboot, "run_cmd", return_value=cp) as m_run:
+            out = adb_fastboot.adb_shell("adb", "echo 'hi'", su=True)
+            self.assertEqual(out, "uid=0(root)")
+            self.assertIn("su -c", m_run.call_args[0][0][2])
+            self.assertTrue(adb_fastboot.adb_has_root("adb"))
+
+    def test_wait_for_adb_retries_and_timeout(self) -> None:
+        with mock.patch.object(adb_fastboot, "adb_available", side_effect=[False, True]), \
+             mock.patch("time.sleep"):
+            adb_fastboot.wait_for_adb("adb", timeout_sec=10)
+
+        with mock.patch.object(adb_fastboot, "adb_available", return_value=False), \
+             mock.patch("time.sleep"), \
+             mock.patch("time.time", side_effect=[0.0, 1.0, 999.0]):
+            with self.assertRaises(TimeoutError):
+                adb_fastboot.wait_for_adb("adb", timeout_sec=5)
+
+
+class TestDeviceGuardLayer(unittest.TestCase):
+    def test_parse_hos_tag(self) -> None:
+        self.assertEqual(device_guard.parse_hos_tag("OS4.0.2.0.XOLMIXM"), "HOS4")
+        self.assertEqual(device_guard.parse_hos_tag("OS3.0.304.0.WOLRUXM"), "HOS3")
+        self.assertEqual(device_guard.parse_hos_tag("unknown"), "")
+
+    def test_verify_fastboot_blocks_wrong_device_and_locked(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        with mock.patch.object(device_guard, "get_fastboot_info", return_value={"product": "onyx", "unlocked": "yes", "slot": "a"}):
+            info = device_guard.verify_fastboot("fastboot", profile, expected_codename="onyx")
+            self.assertEqual(info["product"], "onyx")
+
+        with mock.patch.object(device_guard, "get_fastboot_info", return_value={"product": "peridot", "unlocked": "yes", "slot": "a"}):
+            with self.assertRaises(device_guard.DeviceMismatchError):
+                device_guard.verify_fastboot("fastboot", profile, expected_codename="onyx")
+
+        with mock.patch.object(device_guard, "get_fastboot_info", return_value={"product": "onyx", "unlocked": "no", "slot": "a"}):
+            with self.assertRaises(device_guard.DeviceMismatchError):
+                device_guard.verify_fastboot("fastboot", profile, expected_codename="onyx", require_unlocked=True)
+
+    def test_verify_adb_blocks_wrong_os_branch(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        good = {"device": "onyx", "vendor_device": "onyx", "codename": "onyx", "model": "POCO F7", "android": "17", "os_version": "OS4.0.2.0.XOLMIXM", "hos_tag": "HOS4", "kernel": "6.6.118"}
+        with mock.patch.object(device_guard, "get_adb_info", return_value=good):
+            device_guard.verify_adb("adb", profile, expected_codename="onyx", strict_os=True)
+
+        bad_os = {**good, "os_version": "OS3.0.304.0.WOLRUXM", "android": "16"}
+        with mock.patch.object(device_guard, "get_adb_info", return_value=bad_os):
+            with self.assertRaises(device_guard.DeviceMismatchError):
+                device_guard.verify_adb("adb", profile, expected_codename="onyx", strict_os=True)
+
+    def test_resolve_profile_auto_detects_adb_and_fastboot(self) -> None:
+        adb_info = {"device": "onyx", "vendor_device": "onyx", "codename": "onyx", "model": "POCO F7", "android": "17", "os_version": "OS4.0.2.0.XOLMIXM", "hos_tag": "HOS4", "kernel": "6.6.118"}
+        with mock.patch.object(device_guard, "fastboot_available", return_value=False), \
+             mock.patch.object(device_guard, "adb_available", return_value=True), \
+             mock.patch.object(device_guard, "get_adb_info", return_value=adb_info):
+            prof, code = device_guard.resolve_profile_and_device(REPO_ROOT / "profiles", "adb", "fastboot")
+            self.assertEqual(prof["id"], "HOS4")
+            self.assertEqual(code, "onyx")
+
+        with mock.patch.object(device_guard, "fastboot_available", return_value=True), \
+             mock.patch.object(device_guard, "get_fastboot_info", return_value={"product": "onyx", "unlocked": "yes", "slot": "a"}):
+            prof, code = device_guard.resolve_profile_and_device(REPO_ROOT / "profiles", "adb", "fastboot")
+            self.assertEqual(prof["id"], "HOS4")
+            self.assertEqual(code, "onyx")
+
+        with mock.patch.object(device_guard, "fastboot_available", return_value=False), \
+             mock.patch.object(device_guard, "adb_available", return_value=False):
+            with self.assertRaises(RuntimeError):
+                device_guard.resolve_profile_and_device(REPO_ROOT / "profiles", "adb", "fastboot")
+
+
+class TestBootPatcherLayer(unittest.TestCase):
+    def test_atomic_download_rejects_truncated_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "ksud"
+            with mock.patch("urllib.request.urlretrieve", side_effect=lambda _u, p: Path(p).write_bytes(b"short")):
+                with self.assertRaises(RuntimeError):
+                    boot_patcher._atomic_download("https://example.com/ksud", dest, expected_size=1000)
+            self.assertFalse(dest.exists())
+            self.assertFalse((Path(tmp) / "ksud.part").exists())
+
+    def test_resolve_stock_image_from_tgz_and_dir(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            tgz_path = tmp_path / "onyx_global_images_OS4.tgz"
+            with tarfile.open(tgz_path, "w:gz") as tf:
+                payload = b"INIT_BOOT_DATA"
+                ti = tarfile.TarInfo("onyx_global_images_OS4/images/init_boot.img")
+                ti.size = len(payload)
+                tf.addfile(ti, io.BytesIO(payload))
+
+            work = tmp_path / "work"
+            work.mkdir()
+            extracted = boot_patcher.resolve_stock_image(tgz_path, "init_boot", work)
+            self.assertEqual(extracted.read_bytes(), b"INIT_BOOT_DATA")
+
+            rom_dir = tmp_path / "rom_dir" / "images"
+            rom_dir.mkdir(parents=True)
+            (rom_dir / "init_boot.img").write_bytes(b"DIR_DATA")
+            self.assertEqual(boot_patcher.resolve_stock_image(rom_dir.parent, "init_boot", work).read_bytes(), b"DIR_DATA")
+
+    def test_extract_ksud_lkm_blobs_and_corrupt_rejection(self) -> None:
+        def raw_deflate(raw: bytes) -> bytes:
+            c = zlib.compressobj(level=6, wbits=-15)
+            return c.compress(raw) + c.flush()
+
+        fake_ksuinit = b"\x7fELF" + b"\x00" * 64 + b"init.real /kernelsu.ko"
+        fake_ko = b"\x7fELF" + b"\x00" * 64 + b"name=kernelsu\x00 vermagic=6.6.118"
+        blob = b"\x00" * 0x30010 + raw_deflate(fake_ksuinit) + b"\x00" * 100 + raw_deflate(fake_ko) + b"\x00" * 600
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ksud_bin = Path(tmp) / "ksud"
+            ksud_bin.write_bytes(blob)
+            out_dir = Path(tmp) / "out"
+            out_dir.mkdir()
+            k_init, k_ko = boot_patcher.extract_ksud_lkm_blobs(ksud_bin, out_dir)
+            self.assertEqual(k_init.read_bytes(), fake_ksuinit)
+            self.assertEqual(k_ko.read_bytes(), fake_ko)
+
+            bad_ksud = Path(tmp) / "bad_ksud"
+            bad_ksud.write_bytes(b"\x00" * 1024)
+            with self.assertRaises(RuntimeError):
+                boot_patcher.extract_ksud_lkm_blobs(bad_ksud, out_dir)
+
+
+class TestI18nLayer(unittest.TestCase):
+    def test_20_languages_and_en_fallback(self) -> None:
+        self.assertEqual(len(i18n.SUPPORTED_LANGS), 20)
+        for lang in i18n.SUPPORTED_LANGS:
+            self.assertIn(lang, i18n.MESSAGES)
+            self.assertIn("using_profile", i18n.MESSAGES[lang])
+
+        self.assertEqual(i18n._normalize_lang("ru_RU.UTF-8"), "ru")
+        self.assertEqual(i18n._normalize_lang("zh_CN.UTF-8"), "zh-CN")
+        self.assertEqual(i18n._normalize_lang("zh_HK"), "zh-TW")
+        self.assertEqual(i18n._normalize_lang("pt_BR"), "pt-BR")
+        self.assertEqual(i18n._normalize_lang("in_ID"), "id")
+        self.assertEqual(i18n._normalize_lang("xx_XX"), "en")
+
+        tr = i18n.Translator("xx_XX")
+        self.assertEqual(tr.lang, "en")
+        self.assertIn("OS profile:", tr("using_profile", profile="HOS4", os_name="HyperOS 4", codename="onyx"))
+
+
+class TestPocorootOrchestratorLayer(unittest.TestCase):
+    def test_download_github_asset_prefers_release_and_caches(self) -> None:
+        fake_release = {
+            "assets": [
+                {"name": "Module-debug.zip", "size": 10, "browser_download_url": "https://example.com/debug.zip"},
+                {"name": "KernelSU_Next-spoofed.apk", "size": 10, "browser_download_url": "https://example.com/spoof.apk"},
+                {"name": "Module-release.zip", "size": 12, "browser_download_url": "https://example.com/release.zip"},
+                {"name": "vpnhide-kmod-android15-6.6.zip", "size": 15, "browser_download_url": "https://example.com/kmod.zip"},
+            ]
+        }
+
+        class FakeResp:
+            def __init__(self, data: bytes) -> None:
+                self._data = data
+
+            def read(self) -> bytes:
+                return self._data
+
+            def __enter__(self) -> FakeResp:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp)
+            with mock.patch("urllib.request.urlopen", return_value=FakeResp(json.dumps(fake_release).encode())), \
+                 mock.patch("urllib.request.urlretrieve", side_effect=lambda _u, p: Path(p).write_bytes(b"X" * 12)) as m_dl:
+                out = pocoroot._download_github_asset("org/repo", ".zip", dest)
+                self.assertEqual(out.name, "Module-release.zip")
+                self.assertEqual(m_dl.call_count, 1)
+
+                out2 = pocoroot._download_github_asset("org/repo", ".zip", dest)
+                self.assertEqual(out2, out)
+                self.assertEqual(m_dl.call_count, 1)
+
+            with mock.patch("urllib.request.urlopen", return_value=FakeResp(json.dumps(fake_release).encode())), \
+                 mock.patch("urllib.request.urlretrieve", side_effect=lambda _u, p: Path(p).write_bytes(b"Y" * 15)):
+                kmod = pocoroot._download_github_asset("okhsunrog/vpnhide", ".zip", dest, hint="kmod-android15-6.6")
+                self.assertEqual(kmod.name, "vpnhide-kmod-android15-6.6.zip")
+
+    def test_debloat_never_removes_keep_list(self) -> None:
+        keep = set(pocoroot._read_lines(REPO_ROOT / "config" / "debloat.keep"))
+        sys_pkgs = set(pocoroot._read_lines(REPO_ROOT / "config" / "debloat-system.txt"))
+        usr_pkgs = set(pocoroot._read_lines(REPO_ROOT / "config" / "debloat-user.txt"))
+        targets = (sys_pkgs | usr_pkgs) - keep
+        for essential in ("com.xiaomi.discover", "com.miui.cleaner", "com.android.contacts", "com.android.mms", "com.android.vending", "com.google.android.gms"):
+            self.assertIn(essential, keep)
+            self.assertNotIn(essential, targets)
+
+    def test_is_stack_installed_checks_all_layers(self) -> None:
+        mods = '[{"id":"hybrid_mount"},{"id":"zygisksu"},{"id":"zygisk_vector"},{"id":"hma_oss_zygisk"},{"id":"integrity-box"},{"id":"susfs4ksu"}]'
+        pkgs = "\n".join(
+            f"package:{line.split('|')[0]}"
+            for line in pocoroot._read_lines(REPO_ROOT / "config" / "apps.manifest")
+        )
+        with mock.patch.object(pocoroot, "adb_available", return_value=True), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "adb_shell", side_effect=[mods, pkgs, "OK"]):
+            self.assertTrue(pocoroot.is_stack_installed("adb"))
+
+        with mock.patch.object(pocoroot, "adb_available", return_value=True), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "adb_shell", side_effect=[mods, pkgs, ""]):
+            self.assertFalse(pocoroot.is_stack_installed("adb"))
+
+
+class TestToolsLayer(unittest.TestCase):
+    def test_update_stack_never_downgrades(self) -> None:
+        self.assertGreater(update_stack_versions._ver_tuple("2.3.0"), update_stack_versions._ver_tuple("1.5.2"))
+        self.assertGreater(update_stack_versions._ver_tuple("v54"), update_stack_versions._ver_tuple("v53"))
+
+    def test_sync_boots_loads_registered_devices(self) -> None:
+        devs = sync_boots.load_registered_devices()
+        self.assertTrue(any(d["codename"] == "onyx" for d in devs))
+
+    def test_build_release_zip_creates_clean_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_zip = build_release.build_profile_zip("HOS4", Path(tmp), device_codename="onyx")
+            self.assertTrue(out_zip.is_file())
+            with zipfile.ZipFile(out_zip) as zf:
+                names = zf.namelist()
+                self.assertIn("core/pocoroot.py", names)
+                self.assertIn("config/wallpaper/home.webp", names)
+                self.assertIn("profiles/HOS4/profile.json", names)
+
+
+if __name__ == "__main__":
+    unittest.main()

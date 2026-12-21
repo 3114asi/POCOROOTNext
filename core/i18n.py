@@ -213,9 +213,9 @@ def _normalize_lang(raw: str) -> str:
         return "zh-TW"
     if low in ("pt-br", "pt"):
         return "pt-BR"
-    if low in ("in", "id"):
-        return "id"
     base = low.split("-")[0]
+    if base in ("in", "id"):
+        return "id"
     for code in SUPPORTED_LANGS:
         if code.lower() == low or code.lower() == base:
             return code
