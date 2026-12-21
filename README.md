@@ -25,9 +25,9 @@ Setting up a freshly flashed **POCO / Xiaomi HyperOS** smartphone manually takes
 
 * 🛡️ **Zero-Brick Model Guard:** Before flashing or modifying anything, `device_guard.py` checks `fastboot getvar product` and `adb getprop ro.product.device` against the selected profile (e.g. `HOS4` → `onyx`). Flashing an image from the wrong phone is **impossible**.
 * 💻 **Truly Cross-Platform:** Pure Python 3 standard-library orchestrator (`core/pocoroot.py`) with `install.bat` (Windows) and `install.sh` (Linux / macOS).
-* 🧹 **Base Minimum Only:** Keeps **100% of standard Xiaomi/Google apps** (Updater, Cleaner, Xiaomi Dialer & Messages, Gallery, Camera, Play Store) while removing ads, MSA, analytics, Google Home/Dialer/Contacts/Messages, and preloaded games. Zero third-party personal bloat.
-* 🧩 **Full Module & Detector Stack:** Installs and configures **KernelSU-Next (uapi 6)**, **SUSFS 2.3.0**, **Hybrid-Mount**, **Zygisk-Next**, **Vector**, **HMA-OSS**, **Integrity-Box**, **Keybox AutoPilot**, **VPN Hide**, **iOS Font**, and **POCOCNLauncher**.
-* 🎨 **Modern CLI + Full HOSF7 Visual Look:** Colored Unicode terminal UI with live download progress bars (`speed` & `ETA`), plus automatic **Island Wallpaper**, **AOD/Lockscreen**, **Liquid Glass Blur**, **HyperIsland**, **iOS Font**, **Clean 4×6 Desktop Layout**, and **Power-Button Torch**.
+* 🧹 **Base Minimum Only:** Keeps **100% of standard Xiaomi/Google apps** (Updater, Cleaner, Xiaomi Dialer & Messages, Gallery, Camera, Play Store) while removing ads, MSA, analytics, and unknown ROM preload apps (whitelist filter).
+* 🧩 **Full Module & Detector Stack:** Installs and configures **KernelSU-Next (uapi 6)**, **SUSFS 2.3.0**, **Hybrid-Mount**, **Zygisk-Next**, **Vector**, **HMA-OSS**, **Integrity-Box**, **Keybox AutoPilot**, **iOS Font**, and **POCOCNLauncher**.
+* 🎨 **Modern CLI + Full HOSF7 Visual Look:** Colored Unicode terminal UI with live download progress bars (`speed` & `ETA`), plus automatic **Island Wallpaper**, **AOD/Lockscreen** (no camera shortcut), **Liquid Glass Blur**, **iOS Font**, **Clean 4×6 Desktop Layout** (compact bottom search pill), **USB Stay-Awake**, **High-Volume Bypass**, and **Power-Button Torch & Menu**.
 * ⚡ **Instant Zero-Pause OTA Auto-Patcher:** Automatically detects when HyperOS finishes writing an OTA to the inactive A/B slot and patches it with KernelSU-Next **immediately before reboot** (`service.d/zz-ota-autopatch.sh`), plus heals launcher cache and settings on first boot (`boot-completed.d/zz-pocoroot-ota-heal.sh`).
 
 ---
@@ -68,35 +68,27 @@ cd POCOROOTNext
 ```
 
 ### 2. Run Automated Setup
-Boot your phone into Android with **USB Debugging (ADB)** enabled (or custom recovery ADB) and connect it via USB *(use `--flash` in Fastboot only if you want to flash `init_boot.img` manually)*:
+Boot your phone into Android with **USB Debugging (ADB)** enabled, authorize this PC, and connect via USB *(if you only want to flash `init_boot.img` manually in Fastboot, use `--flash`)*:
 
 * **Windows:**
   ```bat
-  install.bat --profile HOS4 --auto
+  install.bat
   ```
 * **Linux / macOS:**
   ```bash
-  ./install.sh --profile HOS4 --auto
+  ./install.sh
   ```
 
-### 3. Useful Individual Commands & Flags
-| Flag / Command | What it does |
+### 3. Essential Flags
+| Flag | What it does |
 | :--- | :--- |
-| `--profile <ID>` | Select device profile manually (e.g. `HOS4`). Auto-detected if omitted. |
-| `--list-profiles` | List all supported device & OS profiles |
-| `--check` | Safely verify connected phone model, OS, root (`ksud`), and SUSFS (read-only) |
-| `--pull-boot` | Dump stock `init_boot`/`boot` directly from the connected phone (root or custom recovery) and patch it with KSU-Next LKM |
-| `--patch-boot <src>` | Patch a stock `init_boot.img`, extracted ROM folder, or Fastboot `.tgz` archive with KernelSU-Next LKM |
-| `--flash` | Verify device codename & unlock state in Fastboot, detect active slot, and flash `init_boot` |
-| `--debloat` / `--debloat-restore` | Remove ads/MSA/bloatware while keeping standard apps (or restore all removed apps) |
-| `--userspace` | Push `ksud` and `ksu_susfs` binaries and enable SUSFS autoload |
-| `--modules` | Install Hybrid-Mount, Zygisk-Next, Vector, HMA-OSS, Integrity-Box, Keybox AutoPilot, susfs4ksu, VPN Hide, iOS Font, POCOCNLauncher (auto-reboots to activate) |
-| `--apps` | Install base minimum companion & Xposed APKs (KSU-Next, HMA-OSS, VPN Hide, HyperIsland, HideMockLocation) and configure HyperIsland |
-| `--settings` | Apply full HOSF7 visual & UX stack (Island wallpaper, AOD/Lockscreen, Liquid Glass Blur, 4×6 desktop layout, swipe-down shade, no Google Discover, no categories/recents, power-button torch, safe volume, silence Permission Controller) |
-| `--detectors` | Apply IB flags, PIF profile, HMA RW config, KSU features (`kernel_umount`, `selinux_hide`, `avc_spoof`), and SUSFS rules |
-| `--lang <code >` | Override CLI language (20 languages, auto-detects host OS language with `en` fallback) |
-| `--auto` | Run full automated clean-install pipeline starting from Android (ADB) to detector hardening |
-| `--dry-run` | Preview all actions without modifying the connected device |
+| *(no flags)* / `--auto` | Run full automated setup from Android (ADB): patch & flash `init_boot`, debloat, modules, settings, and detector hardening |
+| `--check` | Read-only check of connected phone model, HyperOS version, root (`ksud`), and SUSFS |
+| `--flash` | Verify codename & unlock state in Fastboot and flash `init_boot` |
+| `--debloat` / `--debloat-restore` | Remove ads/MSA/preload bloatware (or restore removed system apps) |
+| `--settings` | Re-apply visual, launcher, lockscreen, volume, and power-button settings |
+| `--detectors` | Re-apply Play Integrity (IB/PIF/TSOSS), HMA, KSU features, and SUSFS rules |
+| `--dry-run` | Preview actions without modifying the device *(see `--help` for advanced flags)* |
 
 ---
 
