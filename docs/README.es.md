@@ -17,33 +17,26 @@
 
 ## 📥 Inicio Rápido
 
-1. Descarga el archivo de tu dispositivo (ej. `POCOROOTNext-HOS4.zip`) desde GitHub Releases y extráelo.
-2. Conecta tu teléfono por USB (Fastboot o Depuración USB).
-3. Ejecuta:
+1. **HyperOS limpio por Fastboot:** Flashea primero una ROM oficial limpia de HyperOS por Fastboot.
+2. **Bootloader desbloqueado:** El bootloader debe estar desbloqueado.
+3. **Iniciar Android y activar ADB:** Completa la configuración inicial rápida, activa **Opciones de desarrollador** (7 toques en versión del SO) → activa **Depuración USB** → conecta por USB y acepta **«Permitir siempre desde esta computadora»**.
+4. Ejecuta la instalación:
 
-* **Windows:** `install.bat --profile HOS4 --auto`
-* **Linux / macOS:** `./install.sh --profile HOS4 --auto`
-
+* **Windows:** `install.bat`
+* **Linux / macOS:** `./install.sh`
 ---
 
 ## ⚙️ Comandos y Banderas
 
-| Flag / Command | Description |
+| Flag | Description |
 | :--- | :--- |
-| `--profile <ID>` | Select device profile manually (e.g. `HOS4`). Auto-detected if omitted. |
-| `--list-profiles` | List all supported device & OS profiles. |
-| `--check` | Read-only check: verifies device model, HyperOS version, `ksud`, and SUSFS. |
-| `--patch-boot <init_boot.img>` | Patch stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`). |
-| `--flash` | Verify device codename & unlock state in Fastboot and flash `init_boot` to active slot. |
-| `--debloat` / `--debloat-restore` | Remove ads/MSA/bloatware while keeping standard apps (or restore all removed apps). |
-| `--userspace` | Install `ksud` and `ksu_susfs` binaries and enable SUSFS autoload. |
-| `--modules` | Install Hybrid-Mount, Zygisk-Next, Vector, HMA-OSS, Integrity-Box, Keybox AutoPilot, susfs4ksu, VPN Hide, POCOCNLauncher. |
-| `--apps` | Install base minimum companion & Xposed APKs (KSU-Next, HMA-OSS, VPN Hide, HyperIsland, HideMockLocation). |
-| `--settings` | Apply standard HyperOS tweaks (safe volume, no ads, power-button torch, silence Permission Controller nags). |
-| `--detectors` | Apply IB flags, PIF profile, HMA RW config, KSU features (`kernel_umount`, `selinux_hide`, `avc_spoof`), and SUSFS rules. |
-| `--auto` | Full automated clean-install pipeline from Fastboot/ADB to detector hardening. |
-| `--dry-run` | Preview all actions without modifying the connected device. |
-
+| *(no flags)* / `--auto` | Run full automated setup from Android (ADB): patch & flash `init_boot`, debloat, modules, settings, and detector hardening |
+| `--check` | Read-only check: device model, HyperOS version, root (`ksud`), and SUSFS |
+| `--flash` | Verify codename & unlock state in Fastboot and flash `init_boot` |
+| `--debloat` / `--debloat-restore` | Remove ads/MSA/preload bloatware (or restore removed system apps) |
+| `--settings` | Re-apply visual, launcher, lockscreen, volume, and power-button settings |
+| `--detectors` | Re-apply Play Integrity (IB/PIF/TSOSS), HMA, KSU features, and SUSFS rules |
+| `--dry-run` | Preview actions without modifying the device *(see `--help` for advanced flags)* |
 ---
 
 ## 💖 Apoyar el Proyecto
