@@ -170,11 +170,10 @@ def render_progress(
     *,
     threads: int = 1,
 ) -> str:
-    """Format a single-line Unicode progress bar with speed, thread count, and ETA."""
+    """Format a single-line Unicode progress bar with speed and ETA."""
     short_name = name if len(name) <= 28 else name[:25] + "..."
     label_txt = cyan(bold(f"{short_name:<28}"))
     sep = dim("│")
-    thr_txt = dim(f"[{threads}T]")
     eol = "\033[K" if supports_color() else "    "
     if total > 0:
         pct = min(100.0, downloaded * 100.0 / total)
@@ -186,6 +185,6 @@ def render_progress(
         size_txt = f"{fmt_size(downloaded)}/{fmt_size(total)}"
         spd_txt = magenta(f"{fmt_size(speed)}/s")
         eta_txt = yellow(f"ETA {eta}")
-        return f"\r  {cyan('⬇')}  {label_txt} {done_part}{rem_part} {pct_txt} {sep} {size_txt} {sep} {spd_txt} {thr_txt} {sep} {eta_txt}{eol}"
+        return f"\r  {cyan('⬇')}  {label_txt} {done_part}{rem_part} {pct_txt} {sep} {size_txt} {sep} {spd_txt} {sep} {eta_txt}{eol}"
     spd_txt = magenta(f"{fmt_size(speed)}/s")
-    return f"\r  {cyan('⬇')}  {label_txt} {fmt_size(downloaded)} {sep} {spd_txt} {thr_txt}{eol}"
+    return f"\r  {cyan('⬇')}  {label_txt} {fmt_size(downloaded)} {sep} {spd_txt}{eol}"
