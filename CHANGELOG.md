@@ -11,6 +11,7 @@
 - Added default island wallpaper (`config/wallpaper/`) applied automatically in `--settings` and `--auto`, plus smart multi-asset release selection (`-release.zip`, `vpnhide-kmod-<kmi>`).
 - Switched to KernelSU-Next `33455` (`uapi 6`, `v3.4.2-100-ga6c81fa4`) via `tools` release for Android 17 / `6.6.118` compatibility, embedded `allow_shell=1 force_feature=su_compat:1,shell_su_adb_only:0 bundled=1` in `init_boot`, added idempotent repeat-run check (`is_stack_installed`), and added CI integrity verification (`tools/verify_repo.py`, `.github/workflows/ci.yml`).
 - Fixed explicit `/data/adb/ksud` invocation across all module/feature/profile commands on fresh devices and ensured `ksud` is always fetched in `cmd_install_userspace()`.
+- Added automatic post-`hybrid_mount` reboot, `sys.boot_completed=1` check in `wait_for_adb()` (preventing `Android is Booting!` errors), atomic `.part` downloads with size verification, loud failure on missing required modules/settings, and a 19-test multi-layer suite (`tests/test_pocoroot.py`).
 - Added instant zero-pause on-device OTA inactive-slot auto-patcher (`config/settings/ota-autopatch.sh` via `ksud boot-patch --ota --flash`) and post-OTA healer (`config/settings/ota-heal.sh`).
 - Added 20-language host OS localization (`core/i18n.py`) with automatic `en` fallback and 20-language documentation (`docs/README.<lang>.md`).
 - Added GitHub Pages support (`docs/donate.html`, `donate.json`, `DONATE.md`) and GitHub Actions release builder (`.github/workflows/release.yml`).
