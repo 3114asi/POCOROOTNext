@@ -346,6 +346,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("ota-heal.sh" in p for p in pushed))
             self.assertTrue(any("zz-blur.sh" in p for p in pushed))
             self.assertTrue(any("zz-ime-nav-bar.sh" in p for p in pushed))
+            self.assertTrue(any("zz-usb-stay-awake.sh" in p for p in pushed))
             self.assertTrue(any("launcher4x6.db" in p for p in pushed))
             self.assertTrue(any("home.webp" in p for p in pushed))
             self.assertTrue(any("wallpaper_info.xml" in p for p in pushed))
@@ -363,6 +364,8 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
             self.assertTrue(any("battery_tip_constants app_restriction_enabled=false" in s for s in sh_cmds))
             self.assertTrue(any("keyguard_shortcut_right" in s for s in sh_cmds))
+            self.assertTrue(any("key_home_screen_search_bar 2" in s for s in sh_cmds))
+            self.assertTrue(any("stay_on_while_plugged_in 2" in s for s in sh_cmds))
 
     def test_verify_and_heal_settings_fixes_power_button_drift(self) -> None:
         responses = [
@@ -371,6 +374,8 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             "none",  # long_press_power_key
             "turn_on_torch",  # double_click_power_key
             "1",  # support_double_press_mode
+            "2",  # stay_on_while_plugged_in
+            "2",  # key_home_screen_search_bar
             "mLongPressOnPowerBehavior=LONG_PRESS_POWER_NOTHING",  # dumpsys window policy
             "",   # re-apply power_button_long_press=1
             '{"isOverlay":false,"isSystemDefault":false}',  # keyguard_shortcut_right

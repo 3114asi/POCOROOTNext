@@ -715,13 +715,18 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put system gesture_wakeup 1",
         "settings put global ambient_touch_to_wake 1",
         "settings put global ambient_tilt_to_wake 1",
-        # Launcher: disable minus-screen (Google Discover) on swipe right; swipe down -> notification shade
+        # Launcher: disable minus-screen (Google Discover) on swipe right; swipe down -> notification shade; compact search bar
         "settings put system open_personal_assistant 0",
         "settings put system switch_personal_assistant none",
         "settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar",
         "settings put system auto_add_app_shortcut 0",
         "settings put system recommend_app_enable 0",
         "settings put system app_category_enable 0",
+        "settings put system key_home_screen_search_bar 2",
+        "settings put secure key_home_screen_search_bar 2",
+        "settings put system launcher_search_icon_status 1",
+        # Keep screen awake while plugged in over USB
+        "settings put global stay_on_while_plugged_in 2",
         # Lockscreen: remove left/right shortcuts (including right-side camera icon)
         "settings put secure keyguard_shortcut_left '{\"isOverlay\":false,\"isSystemDefault\":false}'",
         "settings put secure keyguard_shortcut_right '{\"isOverlay\":false,\"isSystemDefault\":false}'",
@@ -848,6 +853,16 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             check=False,
         )
 
+    usb_awake = REPO_ROOT / "config" / "settings" / "zz-usb-stay-awake.sh"
+    if usb_awake.is_file():
+        run_cmd([adb_bin, "push", str(usb_awake), "/data/local/tmp/zz-usb-stay-awake.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-usb-stay-awake.sh /data/adb/service.d/zz-usb-stay-awake.sh && chmod 755 /data/adb/service.d/zz-usb-stay-awake.sh && sh /data/adb/service.d/zz-usb-stay-awake.sh && rm -f /data/local/tmp/zz-usb-stay-awake.sh",
+            su=True,
+            check=False,
+        )
+
     desk_dir = REPO_ROOT / "config" / "desktop"
     desk_db = desk_dir / "launcher4x6.db"
     if desk_db.is_file():
@@ -952,6 +967,8 @@ def verify_and_heal_settings(adb_bin: str) -> None:
         ("system", "long_press_power_key", "none"),
         ("system", "double_click_power_key", "turn_on_torch"),
         ("system", "support_double_press_mode", "1"),
+        ("global", "stay_on_while_plugged_in", "2"),
+        ("system", "key_home_screen_search_bar", "2"),
     ]
     for ns, key, expected in checks:
         cur = str(adb_shell(adb_bin, f"settings get {ns} {key}", su=True, check=False) or "").strip()

@@ -32,6 +32,9 @@ settings put global power_button_long_press 1 2>/dev/null || true
 settings put global power_button_very_long_press 0 2>/dev/null || true
 settings put secure keyguard_shortcut_left '{"isOverlay":false,"isSystemDefault":false}' 2>/dev/null || true
 settings put secure keyguard_shortcut_right '{"isOverlay":false,"isSystemDefault":false}' 2>/dev/null || true
+settings put global stay_on_while_plugged_in 2 2>/dev/null || true
+settings put system key_home_screen_search_bar 2 2>/dev/null || true
+settings put secure key_home_screen_search_bar 2 2>/dev/null || true
 cmd device_config override privacy bg_location_check_is_enabled false 2>/dev/null || true
 cmd device_config override privacy safety_center_notifications_enabled false 2>/dev/null || true
 
