@@ -514,6 +514,12 @@ class TestUiLayer(unittest.TestCase):
         self.assertIn("50.0%", bar)
         self.assertIn("ETA 2s", bar)
 
+        with mock.patch.dict(os.environ, {"FORCE_COLOR": "1"}, clear=False):
+            os.environ.pop("NO_COLOR", None)
+            colored_bar = ui.render_progress("Integrity-Box.zip", 500, 1000, 250.0, "2s", adb_fastboot._fmt_size)
+        self.assertIn("50.0%", colored_bar)
+        self.assertNotIn("\x1b[1;97m", colored_bar)
+
 
 if __name__ == "__main__":
     unittest.main()

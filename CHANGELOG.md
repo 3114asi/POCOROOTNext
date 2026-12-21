@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.3 (2026-12-22)
+- **Progress Bar & Step Header Contrast Fix:** Replaced `white_bold` (`\033[1;97m`, invisible on light terminal themes) with `bold` (`\033[1m`, terminal default foreground) in `core/ui.py` (`render_progress()` percentage while downloading and `step_header()` titles), and added a `FORCE_COLOR=1` regression assertion in `tests/test_pocoroot.py`.
+
 ## v1.0.2 (2026-12-21)
 - **OTA Auto-Patcher & Cache Invalidation Fix:** Replaced HIDL `bootctl` dependency in `config/settings/ota-autopatch.sh` (which failed with `Error getting bootctrl v1.0 module` on HyperOS 4 / AIDL devices) with universal inactive-slot SHA256 change detection + `init.svc.update_engine_lazy != running` + `--allow-shell`; added `org.frknkrc44.hma_oss` & `com.rifsxd.ksunext` to `config/debloat.keep` and `_SAFE_PRELOAD_EXACT`; added `.rom_version` cache check in `ensure_patched_boot()` so an updated ROM always fetches the matching stock `init_boot.img`.
 - **Deep Audit Fixes:** Backgrounded `config/settings/ota-autopatch.sh` polling loop in `( ... ) >/dev/null 2>&1 &` so `service.d` never blocks; made `verify_and_heal_settings()` return `needs_reboot=True` when healing `zygisksu` so `--auto` triggers an automatic activation reboot; auto-cleared stale `.flashed` marker in `--auto` when `com.rifsxd.ksunext` is not installed (fresh ROM wipe).

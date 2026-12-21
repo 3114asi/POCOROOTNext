@@ -122,7 +122,7 @@ def step_header(step_num: int, total_steps: int, title: str) -> None:
     prefix = f"╭─ {tag}  {title} "
     fill_len = max(4, width - len(prefix))
     print()
-    print(f"{cyan(bold('╭─'))} {magenta(bold(tag))}  {white_bold(title)} {dim('─' * fill_len)}")
+    print(f"{cyan(bold('╭─'))} {magenta(bold(tag))}  {bold(title)} {dim('─' * fill_len)}")
 
 
 def kv_card(title: str, rows: Iterable[tuple[str, str]]) -> None:
@@ -178,7 +178,7 @@ def render_progress(
         filled = int(pct * bar_w // 100)
         done_part = (green if pct >= 100.0 else cyan)("█" * filled)
         rem_part = dim("░" * (bar_w - filled))
-        pct_txt = (green if pct >= 100.0 else white_bold)(f"{pct:5.1f}%")
+        pct_txt = (green if pct >= 100.0 else bold)(f"{pct:5.1f}%")
         size_txt = f"{fmt_size(downloaded)}/{fmt_size(total)}"
         spd_txt = magenta(f"{fmt_size(speed)}/s")
         eta_txt = yellow(f"ETA {eta}")
