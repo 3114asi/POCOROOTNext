@@ -313,6 +313,8 @@ def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "
             chosen = (release_pref or pool)[0]
 
         out = dest_dir / chosen["name"]
+        if out.is_file() and out.stat().st_size == chosen.get("size"):
+            return out
         log(f"Downloading {repo}: {chosen['name']}")
         urllib.request.urlretrieve(chosen["browser_download_url"], out)
         return out

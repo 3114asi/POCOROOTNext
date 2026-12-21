@@ -252,6 +252,9 @@ def download_stock_boot_from_release(
     if chosen is None:
         return None
 
+    if out_img.is_file() and out_img.stat().st_size == chosen.get("size"):
+        return out_img
+
     out_img.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = out_img.with_suffix(".img.part")
     print(f"[*] Downloading stock boot from GitHub Release ({chosen['name']})...")
