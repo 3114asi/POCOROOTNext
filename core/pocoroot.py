@@ -126,7 +126,10 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
     # Pull stock init_boot/boot directly from the connected phone (ADB with root or custom recovery)
     if adb_available(adb_bin):
         stock_out = boot_dir / f"stock_{partition}.img"
-        pull_boot_from_device(adb_bin, stock_out, partition=partition)
+        try:
+            pull_boot_from_device(adb_bin, stock_out, partition=partition)
+        except RuntimeError:
+            die(T("need_root_or_recovery_for_pull", partition=partition))
         patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
         ok(T("patched_boot", path=boot_img))
         return boot_img
