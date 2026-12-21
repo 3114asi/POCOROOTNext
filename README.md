@@ -60,6 +60,15 @@ Every device and HyperOS branch has its own isolated profile with its own `boot`
 
 ## 📥 Quick Start (Windows · macOS · Linux)
 
+### ⚠️ Before You Start (Required)
+1. **Clean HyperOS via Fastboot:** Flash a clean official HyperOS Fastboot ROM first (so no old root modules or conflicting settings remain).
+2. **Unlocked Bootloader:** Your device bootloader must be unlocked.
+3. **Boot into Android & Enable ADB:**
+   * Complete the initial setup screen (you can skip Wi-Fi and accounts).
+   * Open **Settings → About phone** and tap **OS version** 7 times until *"You are now a developer"* appears.
+   * Open **Settings → Additional settings → Developer options** and turn on **USB debugging**.
+   * Connect the phone to your PC via USB and tap **"Always allow from this computer"** on the phone screen.
+
 ### 1. Download & Extract
 Download the release archive for your device (e.g. `POCOROOTNext-HOS4.zip`) from [**GitHub Releases**](https://github.com/3114asi/POCOROOTNext/releases) and extract it, or clone this repository:
 ```bash
@@ -68,7 +77,7 @@ cd POCOROOTNext
 ```
 
 ### 2. Run Automated Setup
-Boot your phone into Android with **USB Debugging (ADB)** enabled, authorize this PC, and connect via USB *(if you only want to flash `init_boot.img` manually in Fastboot, use `--flash`)*:
+Keep the phone unlocked and connected in **Android (ADB mode)**, then run:
 
 * **Windows:**
   ```bat
@@ -78,6 +87,8 @@ Boot your phone into Android with **USB Debugging (ADB)** enabled, authorize thi
   ```bash
   ./install.sh
   ```
+
+> 💡 The script will automatically download and patch `init_boot.img`, reboot into Fastboot to flash it, boot back into Android, remove ads/bloatware, install all modules, apply settings, and reboot once more. *(Do not disconnect the USB cable until the script prints `finished`.)*
 
 ### 3. Essential Flags
 | Flag | What it does |
