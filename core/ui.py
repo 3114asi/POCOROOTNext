@@ -122,7 +122,7 @@ def step_header(step_num: int, total_steps: int, title: str) -> None:
     prefix = f"╭─ {tag}  {title} "
     fill_len = max(4, width - len(prefix))
     print()
-    print(f"{cyan(bold('╭─'))} {magenta(bold(tag))}  {bold(title)} {dim('─' * fill_len)}")
+    print(f"{cyan(bold('╭─'))} {magenta(bold(tag))}  {cyan(bold(title))} {dim('─' * fill_len)}")
 
 
 def kv_card(title: str, rows: Iterable[tuple[str, str]]) -> None:

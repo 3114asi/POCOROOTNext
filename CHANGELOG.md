@@ -1,7 +1,7 @@
 # Changelog
 
 ## v1.0.3 (2026-12-22)
-- **Progress Bar & Step Header Contrast Fix:** Replaced `white_bold` (`\033[1;97m`, invisible on light terminal themes) with `bold` (`\033[1m`, terminal default foreground) in `core/ui.py` (`render_progress()` percentage while downloading and `step_header()` titles), and added a `FORCE_COLOR=1` regression assertion in `tests/test_pocoroot.py`.
+- **Progress Bar & Step Header Contrast Fix:** Replaced `white_bold` (`\033[1;97m`, invisible on light terminal themes) with `bold` (`\033[1m`) in `render_progress()` and `cyan(bold(...))` in `step_header()` (`core/ui.py`), and added a `FORCE_COLOR=1` regression assertion in `tests/test_pocoroot.py`.
 - **Unified Download Progress Bar:** Replaced remaining `urllib.request.urlretrieve` calls in `core/boot_patcher.py` (`ensure_host_ksud`, `ensure_magiskboot` for `Magisk-*.apk`, and `download_stock_rom`) with `_atomic_download()` (`download_with_progress()`), so every download displays the live progress bar, percentage, speed, and ETA.
 
 ## v1.0.2 (2026-12-21)
