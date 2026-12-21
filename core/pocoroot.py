@@ -743,7 +743,7 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "chown system:system /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
             "chmod 600 /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
             "restorecon /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
-            "rm -f /data/local/tmp/w1 /data/local/tmp/w2 /data/local/tmp/w.xml",
+            "rm -f /data/system/users/0/blurwallpaper /data/local/tmp/w1 /data/local/tmp/w2 /data/local/tmp/w.xml",
             su=True,
             check=True,
         )
@@ -996,6 +996,10 @@ def main() -> int:
         cmd_settings(profile, codename, adb_bin, dry_run=args.dry_run)
         ui.step_header(7, 7, "Detector Hardening (PIF, SUSFS, HMA)")
         cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run)
+        if not args.dry_run:
+            log("Rebooting to apply wallpaper, AOD, blur, and detector hardening...")
+            run_cmd([adb_bin, "reboot"], check=True)
+            wait_for_adb(adb_bin, timeout_sec=180)
         print()
         ok(T("auto_done"))
     return 0
