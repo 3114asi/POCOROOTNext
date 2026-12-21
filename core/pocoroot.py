@@ -233,6 +233,36 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
         ok(f"Debloat complete: {removed} packages removed (standard apps preserved).")
 
 
+def is_stack_installed(adb_bin: str) -> bool:
+    """Return True if root, required modules, base apps, OTA scripts, and detector flags are already present."""
+    if not adb_available(adb_bin) or not adb_has_root(adb_bin):
+        return False
+
+    installed_mods = adb_shell(adb_bin, "ksud module list", su=True, check=False)
+    for line in _read_lines(REPO_ROOT / "config" / "modules.lock"):
+        parts = line.split("|")
+        if len(parts) >= 5 and parts[4] == "1":
+            if f'"{parts[0]}"' not in installed_mods:
+                return False
+
+    installed_pkgs = adb_shell(adb_bin, "pm list packages", check=False)
+    for line in _read_lines(REPO_ROOT / "config" / "apps.manifest"):
+        parts = line.split("|")
+        if parts and f"package:{parts[0]}" not in installed_pkgs:
+            return False
+
+    marker_check = adb_shell(
+        adb_bin,
+        "[ -f /data/adb/service.d/zz-ota-autopatch.sh ] && "
+        "[ -f /data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh ] && "
+        "[ -f /data/adb/service.d/zz-susfs-hide-vector.sh ] && "
+        "[ -f /data/adb/Box-Brain/skip ] && echo OK",
+        su=True,
+        check=False,
+    )
+    return marker_check.strip() == "OK"
+
+
 def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "") -> Path | None:
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
     try:
@@ -661,6 +691,11 @@ def main() -> int:
         args.auto = True
 
     if args.auto:
+        if not args.dry_run and is_stack_installed(adb_bin):
+            cmd_check(profile, codename, adb_bin, fastboot_bin)
+            ok(T("already_installed"))
+            return 0
+
         if fastboot_available(fastboot_bin):
             cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
             if not args.dry_run:
