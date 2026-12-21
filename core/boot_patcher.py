@@ -54,7 +54,7 @@ def ensure_host_ksud(repo_root: Path) -> Path | None:
             if asset.get("name") == asset_name:
                 local.parent.mkdir(parents=True, exist_ok=True)
                 print(f"[*] Downloading {asset_name} from KernelSU-Next...")
-                urllib.request.urlretrieve(asset["browser_download_url"], local)
+                _atomic_download(asset["browser_download_url"], local, asset.get("size"))
                 local.chmod(0o755)
                 return local
     except Exception:
@@ -111,7 +111,7 @@ def ensure_magiskboot(repo_root: Path) -> str:
                 with tempfile.TemporaryDirectory() as tmp:
                     apk_path = Path(tmp) / name
                     print(f"[*] Downloading {name} to extract magiskboot ({abi})...")
-                    urllib.request.urlretrieve(asset["browser_download_url"], apk_path)
+                    _atomic_download(asset["browser_download_url"], apk_path, asset.get("size"))
                     with zipfile.ZipFile(apk_path) as zf:
                         target = f"lib/{abi}/libmagiskboot.so"
                         if target in zf.namelist():
@@ -208,9 +208,7 @@ def download_stock_rom(repo_root: Path, rom_version: str, rom_filename: str) -> 
         url = f"{host}/{rom_version}/{rom_filename}"
         print(f"[*] Downloading stock Fastboot ROM: {url}")
         try:
-            tmp_path = roms_dir / f"{rom_filename}.part"
-            urllib.request.urlretrieve(url, tmp_path)
-            tmp_path.replace(out_path)
+            _atomic_download(url, out_path)
             return out_path
         except Exception as exc:
             print(f"[!] Mirror {host} failed: {exc}")
