@@ -307,7 +307,7 @@ def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "
                     chosen = a
                     break
         if chosen is None:
-            non_debug = [a for a in candidates if "debug" not in a["name"].lower()]
+            non_debug = [a for a in candidates if "debug" not in a["name"].lower() and "spoofed" not in a["name"].lower()]
             pool = non_debug or candidates
             release_pref = [a for a in pool if "release" in a["name"].lower()]
             chosen = (release_pref or pool)[0]

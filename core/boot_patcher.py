@@ -359,6 +359,8 @@ def patch_init_boot(
                     "-b", str(local_stock),
                     "--kmi", kmi,
                     "--allow-shell",
+                    "--force-feature", "su_compat=1",
+                    "--force-feature", "shell_su_adb_only=0",
                     "-o", str(out_img.parent),
                     "--out-name", out_img.name,
                 ],
@@ -373,7 +375,7 @@ def patch_init_boot(
         ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=kmi_hint)
 
         ksu_cfg = work / "ksu_config"
-        ksu_cfg.write_text("allow_shell=1 bundled=1", encoding="utf-8")
+        ksu_cfg.write_text("allow_shell=1 force_feature=su_compat:1,shell_su_adb_only:0 bundled=1", encoding="utf-8")
 
         subprocess.run([magiskboot, "unpack", str(local_stock)], cwd=work, check=True, capture_output=True)
         subprocess.run(
