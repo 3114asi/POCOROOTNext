@@ -112,7 +112,7 @@ def wait_for_adb(adb_bin: str, timeout_sec: int = 180) -> None:
             completed = adb_shell(adb_bin, "getprop sys.boot_completed", check=False, timeout=10)
             if completed == "1":
                 return
-        time.sleep(2)
+        time.sleep(0.5)
     raise TimeoutError(f"Timed out after {timeout_sec}s waiting for Android boot completion over ADB.")
 
 

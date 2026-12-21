@@ -358,11 +358,11 @@ def ensure_ksu_manager_and_shell_su(
     warn(T("grant_shell_su"))
 
     import time
-    for _ in range(90):
+    for _ in range(180):
         if adb_has_root(adb_bin):
             ok("Shell root (su) granted!")
             return
-        time.sleep(2)
+        time.sleep(1)
     die(T("need_root"))
 
 
@@ -1441,10 +1441,10 @@ def main() -> int:
                     log(T("auto_reboot_fb"))
                     run_cmd([adb_bin, "reboot", "bootloader"], check=True)
                     import time
-                    for _ in range(30):
+                    for _ in range(120):
                         if fastboot_available(fastboot_bin):
                             break
-                        time.sleep(2)
+                        time.sleep(0.5)
                     cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
                     log(T("wait_adb"))
                     wait_for_adb(adb_bin, timeout_sec=180)

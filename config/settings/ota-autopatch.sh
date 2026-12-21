@@ -24,7 +24,7 @@ mkdir -p "$STATE_DIR" 2>/dev/null
 # Run polling daemon in background so service.d never blocks
 (
   while [ "$(getprop sys.boot_completed)" != "1" ]; do
-    sleep 5
+    sleep 1
   done
 
   CUR_SUFFIX="$(getprop ro.boot.slot_suffix)"
@@ -156,16 +156,16 @@ mkdir -p "$STATE_DIR" 2>/dev/null
         fi
       fi
       restore_active_patched
-      sleep 120
+      if [ -f "$MARKER" ]; then
+        sleep 30
+      else
+        sleep 2
+      fi
     elif [ -f "$SWAPPED_FLAG" ] && [ "$UE_STATE" != "running" ] && [ "$HAS_DL_ZIP" -eq 0 ]; then
       # OTA finished/failed/cancelled without changing inactive slot -> restore patched active slot
       restore_active_patched
     fi
 
-    if [ "$UE_STATE" = "running" ] || [ "$HAS_DL_ZIP" -eq 1 ]; then
-      sleep 1
-    else
-      sleep 15
-    fi
+    sleep 1
   done
 ) >/dev/null 2>&1 &
