@@ -8,6 +8,7 @@
 - Added client-side boot patching (`core/boot_patcher.py`) with automatic `ksud`/`magiskboot` fetching, `--pull-boot` (ADB root/recovery), `--patch-boot` (`.img`/ROM/`.tgz`), and automatic 8 MB stock `init_boot` download from GitHub Release `boots`.
 - Added automated GitHub Actions OTA sync (`.github/workflows/sync-boots.yml` + `tools/sync_boots.py`) that extracts 8 MB `init_boot.img` for all POCO HyperOS 3/4 devices via HTTP Range (`remotezip` + `payload.bin`) and publishes them to the `boots` release.
 - Added automated GitHub Actions stack & docs updater (`.github/workflows/auto-update-stack.yml` + `tools/update_stack_versions.py`) that keeps `config/modules.lock`, `profiles/HOS4/profile.json`, `README.md`, and all 20-language docs synced with latest upstream KernelSU-Next, SUSFS, and module releases.
+- Added default island wallpaper (`config/wallpaper/`) applied automatically in `--settings` and `--auto`, plus smart multi-asset release selection (`-release.zip`, `vpnhide-kmod-<kmi>`).
 - Added instant zero-pause on-device OTA inactive-slot auto-patcher (`config/settings/ota-autopatch.sh` via `ksud boot-patch --ota --flash`) and post-OTA healer (`config/settings/ota-heal.sh`).
 - Added 20-language host OS localization (`core/i18n.py`) with automatic `en` fallback and 20-language documentation (`docs/README.<lang>.md`).
 - Added GitHub Pages support (`docs/donate.html`, `donate.json`, `DONATE.md`) and GitHub Actions release builder (`.github/workflows/release.yml`).
