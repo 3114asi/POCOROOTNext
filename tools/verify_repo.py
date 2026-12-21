@@ -44,7 +44,13 @@ def main() -> int:
     for fname in ("home.webp", "lock.webp", "wallpaper_info.xml"):
         assert (REPO_ROOT / "config" / "wallpaper" / fname).is_file(), f"Missing wallpaper file: {fname}"
 
-    # 8. Run offline unit & integration test suite
+    # 8. Verify power_button_long_press is 1 (Power Menu), never 0 (Nothing)
+    for rel in ("core/pocoroot.py", "config/settings/ota-heal.sh"):
+        txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "power_button_long_press 1" in txt, f"Missing power_button_long_press 1 in {rel}"
+        assert "power_button_long_press 0" not in txt, f"Broken power_button_long_press 0 in {rel}"
+
+    # 9. Run offline unit & integration test suite
     subprocess.run(
         [sys.executable, "-m", "unittest", "discover", "-s", str(REPO_ROOT / "tests"), "-v"],
         check=True,

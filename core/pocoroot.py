@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import urllib.request
 import zipfile
@@ -310,6 +311,7 @@ def is_stack_installed(adb_bin: str) -> bool:
         adb_bin,
         "[ -f /data/adb/service.d/zz-ota-autopatch.sh ] && "
         "[ -f /data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh ] && "
+        "[ -f /data/adb/boot-completed.d/zz-pocoroot-gestures.sh ] && "
         "[ -f /data/adb/service.d/zz-susfs-hide-vector.sh ] && "
         "[ -f /data/adb/Box-Brain/skip ] && echo OK",
         su=True,
@@ -646,11 +648,11 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put global bt_on_boot_safety_volume 0",
         "settings put global personalized_ad_enabled 0",
         "settings put global com.miui.home.setting_recommend_app 0",
-        # Power button: double click -> flashlight (turn_on_torch), long press -> power menu only
+        # Power button: double click -> flashlight (turn_on_torch), long press -> power menu (1 = GLOBAL_ACTIONS)
         "settings put system double_click_power_key turn_on_torch",
         "settings put system support_double_press_mode 1",
         "settings put system long_press_power_key none",
-        "settings put global power_button_long_press 0",
+        "settings put global power_button_long_press 1",
         "settings put global power_button_very_long_press 0",
         # Gestures: double-tap to wake, ambient wake
         "settings put secure double_tap_to_wake 1",
@@ -693,13 +695,13 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "  [ \"$(settings get system double_click_power_key)\" = \"turn_on_torch\" ] || settings put system double_click_power_key turn_on_torch\n"
         "  [ \"$(settings get system support_double_press_mode)\" = \"1\" ] || settings put system support_double_press_mode 1\n"
         "  [ \"$(settings get system long_press_power_key)\" = \"none\" ] || settings put system long_press_power_key none\n"
-        "  [ \"$(settings get global power_button_long_press)\" = \"0\" ] || settings put global power_button_long_press 0\n"
+        "  [ \"$(settings get global power_button_long_press)\" = \"1\" ] || settings put global power_button_long_press 1\n"
         "  [ \"$(settings get global power_button_very_long_press)\" = \"0\" ] || settings put global power_button_very_long_press 0\n"
         "  [ \"$(settings get system open_personal_assistant)\" = \"0\" ] || settings put system open_personal_assistant 0\n"
         "  [ \"$(settings get system com.miui.home.preferences.launcher_pulldown_gesture)\" = \"notification_bar\" ] || settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar\n"
         ") >/dev/null 2>&1 &\n"
         "EOF\n"
-        "chmod 755 /data/adb/boot-completed.d/zz-pocoroot-gestures.sh && sync",
+        "chmod 755 /data/adb/boot-completed.d/zz-pocoroot-gestures.sh && rm -f /data/adb/boot-completed.d/zz-power-button.sh && sync",
         su=True,
         check=False,
     )
@@ -875,7 +877,51 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
                 check=False,
             )
 
+    verify_and_heal_settings(adb_bin)
     ok(T("settings_ok"))
+
+
+def verify_and_heal_settings(adb_bin: str) -> None:
+    """Verify critical power-button, gesture, and boot-guard settings, auto-healing any drift."""
+    checks = [
+        ("global", "power_button_long_press", "1"),
+        ("system", "long_press_power_key", "none"),
+        ("system", "double_click_power_key", "turn_on_torch"),
+        ("system", "support_double_press_mode", "1"),
+    ]
+    for ns, key, expected in checks:
+        cur = str(adb_shell(adb_bin, f"settings get {ns} {key}", su=True, check=False) or "").strip()
+        if cur != expected:
+            warn(f"Setting {ns}/{key} was '{cur}', restoring to '{expected}'...")
+            adb_shell(adb_bin, f"settings put {ns} {key} {expected}", su=True, check=False)
+
+    policy = str(
+        adb_shell(
+            adb_bin,
+            "dumpsys window policy | grep -E 'mLongPressOnPowerBehavior|long_press_power_key'",
+            su=True,
+            check=False,
+        )
+        or ""
+    )
+    if policy and "mLongPressOnPowerBehavior=LONG_PRESS_POWER_GLOBAL_ACTIONS" not in policy:
+        warn("Window policy power long-press is not GLOBAL_ACTIONS; re-applying power_button_long_press=1...")
+        adb_shell(
+            adb_bin,
+            "settings put system long_press_power_key none && settings put global power_button_long_press 1",
+            su=True,
+            check=False,
+        )
+
+    adb_shell(
+        adb_bin,
+        "for f in /data/adb/boot-completed.d/zz-pocoroot-gestures.sh "
+        "/data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh "
+        "/data/adb/service.d/zz-ota-autopatch.sh; do "
+        "[ -f \"$f\" ] && chmod 755 \"$f\"; done",
+        su=True,
+        check=False,
+    )
 
 
 def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -1109,24 +1155,40 @@ def main() -> int:
                     log(T("wait_adb"))
                     wait_for_adb(adb_bin, timeout_sec=180)
 
+        def _run_step(name: str, fn: Any) -> None:
+            if args.dry_run:
+                fn()
+                return
+            for attempt in range(2):
+                try:
+                    fn()
+                    return
+                except (RuntimeError, subprocess.CalledProcessError) as exc:
+                    if attempt == 1:
+                        raise
+                    warn(f"Step '{name}' failed ({exc}); waiting for ADB and retrying once...")
+                    wait_for_adb(adb_bin, timeout_sec=120)
+
         ui.step_header(1, 7, "Root & KernelSU-Next Manager")
-        ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run)
+        _run_step("Root & KernelSU-Next Manager", lambda: ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run))
         ui.step_header(2, 7, "Userspace ksud & SUSFS")
-        cmd_install_userspace(profile, codename, adb_bin)
+        _run_step("Userspace ksud & SUSFS", lambda: cmd_install_userspace(profile, codename, adb_bin))
         ui.step_header(3, 7, "Debloat (Standard Apps Preserved)")
-        cmd_debloat(profile, codename, adb_bin, dry_run=args.dry_run)
+        _run_step("Debloat", lambda: cmd_debloat(profile, codename, adb_bin, dry_run=args.dry_run))
         ui.step_header(4, 7, "KernelSU / Zygisk / Integrity Modules")
-        cmd_modules(profile, codename, adb_bin, dry_run=args.dry_run)
+        _run_step("Modules", lambda: cmd_modules(profile, codename, adb_bin, dry_run=args.dry_run))
         ui.step_header(5, 7, "Xposed & Companion Apps")
-        cmd_xposed_and_apps(profile, codename, adb_bin, dry_run=args.dry_run)
+        _run_step("Xposed & Apps", lambda: cmd_xposed_and_apps(profile, codename, adb_bin, dry_run=args.dry_run))
         ui.step_header(6, 7, "HyperOS Settings, Island Wallpaper & OTA")
-        cmd_settings(profile, codename, adb_bin, dry_run=args.dry_run)
+        _run_step("HyperOS Settings", lambda: cmd_settings(profile, codename, adb_bin, dry_run=args.dry_run))
         ui.step_header(7, 7, "Detector Hardening (PIF, SUSFS, HMA)")
-        cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run)
+        _run_step("Detector Hardening", lambda: cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run))
         if not args.dry_run:
             log("Rebooting to apply wallpaper, AOD, blur, and detector hardening...")
             run_cmd([adb_bin, "reboot"], check=True)
             wait_for_adb(adb_bin, timeout_sec=180)
+            verify_and_heal_settings(adb_bin)
+            cmd_check(profile, codename, adb_bin, fastboot_bin)
         print()
         ok(T("auto_done"))
     return 0

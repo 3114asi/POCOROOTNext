@@ -1,9 +1,14 @@
 # Changelog
 
+## v1.0.2 (2026-12-21)
+- **Power Menu Fix:** Fixed `power_button_long_press` in `core/pocoroot.py`, `zz-pocoroot-gestures.sh`, and `config/settings/ota-heal.sh` from `0` (`LONG_PRESS_POWER_NOTHING`) to `1` (`LONG_PRESS_POWER_GLOBAL_ACTIONS`) so long-pressing the power button reliably opens the power off / reboot menu.
+- **Self-Healing & Retry Guard:** Added `verify_and_heal_settings()` in `core/pocoroot.py` (verifies `power_button_long_press=1`, `long_press_power_key=none`, `double_click_power_key=turn_on_torch`, `dumpsys window policy` `LONG_PRESS_POWER_GLOBAL_ACTIONS`, and `755` permissions on boot scripts, auto-healing any drift), automatic single-retry on transient ADB/step failures in `--auto`, and post-reboot final verification.
+- **Regression Checks:** Added `power_button_long_press 1` invariant check in `tools/verify_repo.py` and `test_verify_and_heal_settings_fixes_power_button_drift` in `tests/test_pocoroot.py`.
+
 ## v1.0.1 (2026-12-21)
 - **Desktop & Search Bar:** Updated `config/desktop/launcher4x6.db` (`Apps` folder, 2-icon dock: Phone & Messages) and added `config/desktop/search-bar.env` (`home_screen_search_bar_sp_mirror=2` compact search pill); `core/pocoroot.py` applies both automatically.
 - **Lockscreen & Wallpaper Fix:** Added `config/wallpaper/theme_magic.tgz` (`crop_subject`, `image/*`, `data/*`) + `wallpaper_orig`/`wallpaper_lock_orig` restoration in `core/pocoroot.py`, and synced `config/lockscreen/` so `MiuiKeyguardPictorialWallpaper` never renders black (`alpha=0.0`).
-- **Power Button Fix:** Fixed `config/settings/ota-heal.sh` (`double_click_power_key turn_on_torch`, `long_press_power_key none`, `power_button_long_press 0`, `power_button_very_long_press 0`) and added delayed (15s) boot guard in `zz-pocoroot-gestures.sh` so HyperOS 4 does not reset double-press to `torch`.
+- **Power Button Fix:** Fixed `config/settings/ota-heal.sh` (`double_click_power_key turn_on_torch`, `long_press_power_key none`, `power_button_very_long_press 0`) and added delayed (15s) boot guard in `zz-pocoroot-gestures.sh` so HyperOS 4 does not reset double-press to `torch`.
 - **Module Self-Healing:** `cmd_modules()` now automatically ensures `/data/adb/zygisksu`, sets `755` on module `.sh` scripts, clears stale `.injecting`/`.abort_msg`/`disable`, restores `service.d/tricky.sh` for Integrity-Box, and restores `sources.conf` for Keybox AutoPilot.
 - **Removed Optional Apps:** Removed HyperIsland, VPN Hide (`vpnhide_kmod`), and HideMockLocation from `config/apps.manifest` and `config/modules.lock`.
 

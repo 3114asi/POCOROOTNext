@@ -335,12 +335,30 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("/data/system/users/0/wallpaper" in s for s in sh_cmds))
             self.assertTrue(any("com.miui.miwallpaper" in s for s in sh_cmds))
             self.assertTrue(any("double_click_power_key turn_on_torch" in s for s in sh_cmds))
+            self.assertTrue(any("power_button_long_press 1" in s for s in sh_cmds))
+            self.assertFalse(any("power_button_long_press 0" in s for s in sh_cmds))
             self.assertTrue(any("double_tap_to_wake 1" in s for s in sh_cmds))
             self.assertTrue(any("open_personal_assistant 0" in s for s in sh_cmds))
             self.assertTrue(any("notification_bar" in s for s in sh_cmds))
             self.assertTrue(any("auto_add_app_shortcut 0" in s for s in sh_cmds))
             self.assertTrue(any("app_category_enable 0" in s for s in sh_cmds))
             self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
+
+    def test_verify_and_heal_settings_fixes_power_button_drift(self) -> None:
+        responses = [
+            "0",  # power_button_long_press
+            "",   # heal power_button_long_press
+            "none",  # long_press_power_key
+            "turn_on_torch",  # double_click_power_key
+            "1",  # support_double_press_mode
+            "mLongPressOnPowerBehavior=LONG_PRESS_POWER_NOTHING",  # dumpsys window policy
+            "",   # re-apply power_button_long_press=1
+            "",   # chmod boot scripts
+        ]
+        with mock.patch.object(pocoroot, "adb_shell", side_effect=responses) as m_sh:
+            pocoroot.verify_and_heal_settings("adb")
+            sh_cmds = [c[0][1] for c in m_sh.call_args_list]
+            self.assertTrue(any("settings put global power_button_long_press 1" in s for s in sh_cmds))
 
     def test_cmd_detectors_pushes_pif_ksu_and_susfs(self) -> None:
         profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
