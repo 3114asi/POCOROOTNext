@@ -3,10 +3,9 @@
 # zz-ota-autopatch.sh — Instant Zero-Pause OTA Inactive-Slot Auto-Patcher
 # =============================================================================
 # Runs in background via /data/adb/service.d/.
-# As soon as Android update_engine finishes installing an OTA to the inactive
-# A/B slot (active boot slot != current running slot), this script IMMEDIATELY
-# patches the inactive slot with KernelSU-Next (ksud boot-patch --ota --flash)
-# BEFORE the user reboots — no pause, no manual button, no PC required.
+# Detects when update_engine finishes writing an OTA to the inactive A/B slot
+# (via inactive partition SHA256 change + update_engine_lazy=stopped, logcat,
+# or bootctl) and immediately patches it with KernelSU-Next BEFORE reboot.
 # =============================================================================
 
 STATE_DIR="/data/adb/pocoroot"
@@ -19,17 +18,9 @@ mkdir -p "$STATE_DIR" 2>/dev/null
 
 # Run polling daemon in background so service.d never blocks
 (
-  # Wait for boot_completed
   while [ "$(getprop sys.boot_completed)" != "1" ]; do
     sleep 5
   done
-
-  # Ensure bootctl is available
-  if [ ! -x "$BOOTCTL" ]; then
-    if command -v bootctl >/dev/null 2>&1; then
-      BOOTCTL="$(command -v bootctl)"
-    fi
-  fi
 
   CUR_SUFFIX="$(getprop ro.boot.slot_suffix)"
   case "$CUR_SUFFIX" in
@@ -38,44 +29,64 @@ mkdir -p "$STATE_DIR" 2>/dev/null
     *)  exit 0 ;; # Non-A/B device
   esac
 
-  # Poll lightweight slot/OTA state every 15s (near-zero CPU)
+  PART_DEV="/dev/block/by-name/init_boot${NEXT_SUFFIX}"
+  [ -e "$PART_DEV" ] || PART_DEV="/dev/block/by-name/boot${NEXT_SUFFIX}"
+
+  get_part_hash() {
+    if [ -e "$PART_DEV" ] && command -v sha256sum >/dev/null 2>&1; then
+      sha256sum "$PART_DEV" 2>/dev/null | cut -d' ' -f1
+    else
+      echo ""
+    fi
+  }
+
+  BASE_HASH_FILE="$STATE_DIR/base_hash_${NEXT_SUFFIX}"
+  BASE_HASH="$(get_part_hash)"
+  [ -n "$BASE_HASH" ] && printf '%s\n' "$BASE_HASH" > "$BASE_HASH_FILE"
+
   while true; do
     OTA_READY=0
+    CUR_HASH="$(get_part_hash)"
 
-    if [ -x "$BOOTCTL" ]; then
+    # 1. Primary universal check: inactive init_boot/boot hash changed AND update_engine_lazy stopped
+    if [ -n "$CUR_HASH" ] && [ -n "$BASE_HASH" ] && [ "$CUR_HASH" != "$BASE_HASH" ]; then
+      UE_STATE="$(getprop init.svc.update_engine_lazy 2>/dev/null)"
+      if [ "$UE_STATE" != "running" ]; then
+        sleep 5
+        STABLE_HASH="$(get_part_hash)"
+        [ "$STABLE_HASH" = "$CUR_HASH" ] && OTA_READY=1
+      fi
+    fi
+
+    # 2. Secondary check via bootctl (on HIDL bootctrl devices)
+    if [ "$OTA_READY" -eq 0 ] && [ -x "$BOOTCTL" ]; then
       ACTIVE_SLOT="$("$BOOTCTL" get-active-boot-slot 2>/dev/null | tr -d '\r\n')"
       if [ -n "$ACTIVE_SLOT" ] && [ "$ACTIVE_SLOT" != "$CUR_SLOT" ]; then
         OTA_READY=1
       fi
     fi
 
-    # Secondary check via update_engine log/status
+    # 3. Tertiary check via update_engine logcat
     if [ "$OTA_READY" -eq 0 ]; then
-      if logcat -d -t 50 -s update_engine 2>/dev/null | grep -qE "Update successfully applied|UPDATED_NEED_REBOOT"; then
+      if logcat -d -t 200 -s update_engine 2>/dev/null | grep -qE "Update successfully applied|UPDATED_NEED_REBOOT"; then
         OTA_READY=1
       fi
     fi
 
     if [ "$OTA_READY" -eq 1 ]; then
-      PART_DEV="/dev/block/by-name/init_boot${NEXT_SUFFIX}"
-      [ -e "$PART_DEV" ] || PART_DEV="/dev/block/by-name/boot${NEXT_SUFFIX}"
-
-      HASH="unknown"
-      if [ -e "$PART_DEV" ] && command -v sha256sum >/dev/null 2>&1; then
-        HASH="$(sha256sum "$PART_DEV" 2>/dev/null | cut -d' ' -f1)"
-      fi
-
+      HASH="${CUR_HASH:-unknown}"
       MARKER="$STATE_DIR/ota_patched_${NEXT_SUFFIX}_${HASH}"
       if [ ! -f "$MARKER" ]; then
         echo "[$(date '+%F %T')] OTA detected on inactive slot ${NEXT_SUFFIX} (hash=${HASH}). Patching immediately..." >> "$LOG"
-        if "$KSUD" boot-patch --ota --flash >> "$LOG" 2>&1; then
+        if "$KSUD" boot-patch --ota --flash --allow-shell >> "$LOG" 2>&1; then
           touch "$MARKER"
+          NEW_HASH="$(get_part_hash)"
+          [ -n "$NEW_HASH" ] && BASE_HASH="$NEW_HASH" && printf '%s\n' "$NEW_HASH" > "$BASE_HASH_FILE"
           echo "[$(date '+%F %T')] SUCCESS: Inactive slot ${NEXT_SUFFIX} patched with KernelSU-Next!" >> "$LOG"
         else
           echo "[$(date '+%F %T')] ERROR: ksud boot-patch --ota --flash failed (exit=$?)" >> "$LOG"
         fi
       fi
-      # Sleep longer once handled so we don't re-trigger before reboot
       sleep 120
     fi
 

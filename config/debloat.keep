@@ -32,3 +32,6 @@ com.xiaomi.incallui
 com.android.mms
 # Браузер из дока рабочего стола
 com.android.chrome
+# Root-стек (KSU-Next и HMA-OSS)
+com.rifsxd.ksunext
+org.frknkrc44.hma_oss

@@ -115,17 +115,25 @@ def cmd_check(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
 
 
 def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> Path:
-    """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing."""
+    """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing or ROM changed."""
     dev_meta = find_device_boot(profile, codename)
     partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
     img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
     boot_dir = Path(dev_meta["_dir"]) if dev_meta else (Path(profile["_dir"]) / "boots" / codename)
     boot_img = boot_dir / img_name
-    if boot_img.is_file():
+    rom_ver = ""
+    if adb_available(adb_bin):
+        rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
+    if not rom_ver and dev_meta:
+        rom_ver = dev_meta.get("rom_version", "")
+
+    ver_marker = boot_dir / ".rom_version"
+    cached_ver = ver_marker.read_text(encoding="utf-8").strip() if ver_marker.is_file() else ""
+    if boot_img.is_file() and (not rom_ver or cached_ver == rom_ver):
         return boot_img
 
     if dry_run:
-        log(f"[DRY-RUN] Would locate/download stock {partition}.img for '{codename}' and patch it on this PC.")
+        log(f"[DRY-RUN] Would locate/download stock {partition}.img for '{codename}' ({rom_ver or 'auto'}) and patch it on this PC.")
         return boot_img
 
     log(T("auto_pull_patch"))
@@ -135,18 +143,14 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
         try:
             pull_boot_from_device(adb_bin, stock_out, partition=partition)
             patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
+            if rom_ver:
+                ver_marker.write_text(f"{rom_ver}\n", encoding="utf-8")
             ok(T("patched_boot", path=boot_img))
             return boot_img
         except RuntimeError:
             pass
 
     # 2. Download 8 MB stock init_boot.img for this codename/OS from GitHub Release 'boots' and patch on client PC
-    rom_ver = ""
-    if adb_available(adb_bin):
-        rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
-    if not rom_ver and dev_meta:
-        rom_ver = dev_meta.get("rom_version", "")
-
     downloaded = download_stock_boot_from_release(
         codename,
         rom_ver,
@@ -155,6 +159,8 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
     )
     if downloaded and downloaded.is_file():
         patch_init_boot(downloaded, boot_img, REPO_ROOT, partition=partition)
+        if rom_ver:
+            ver_marker.write_text(f"{rom_ver}\n", encoding="utf-8")
         ok(T("patched_boot", path=boot_img))
         return boot_img
 
@@ -210,6 +216,8 @@ _SAFE_PRELOAD_PREFIXES = (
 )
 _SAFE_PRELOAD_EXACT = {
     "com.duokan.phone.remotecontroller",
+    "com.rifsxd.ksunext",
+    "org.frknkrc44.hma_oss",
 }
 _PRELOAD_INSTALLERS = {"", "null", "com.xiaomi.mipicks", "com.miui.analytics", "preload"}
 
