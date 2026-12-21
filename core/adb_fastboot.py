@@ -131,13 +131,13 @@ def _fmt_eta(seconds: float) -> str:
     return f"{s}s"
 
 
-def _draw_progress(name: str, downloaded: int, total: int, start: float) -> None:
+def _draw_progress(name: str, downloaded: int, total: int, start: float, threads: int = 1) -> None:
     import ui  # noqa: PLC0415
 
     elapsed = max(0.001, time.monotonic() - start)
     speed = downloaded / elapsed
     eta = _fmt_eta((total - downloaded) / speed) if (total > 0 and speed > 0) else "--"
-    line = ui.render_progress(name, downloaded, total, speed, eta, _fmt_size)
+    line = ui.render_progress(name, downloaded, total, speed, eta, _fmt_size, threads=threads)
     sys.stdout.write(line)
     sys.stdout.flush()
 
@@ -220,7 +220,7 @@ def _download_multithreaded(
                                 state["downloaded"] += len(data)
                                 now = time.monotonic()
                                 if now - state["last_draw"] >= 0.1 or state["downloaded"] >= total:
-                                    _draw_progress(name, state["downloaded"], total, start)
+                                    _draw_progress(name, state["downloaded"], total, start, len(ranges))
                                     state["last_draw"] = now
                     if pos > r_end:
                         return
@@ -274,16 +274,19 @@ def download_with_progress(
 
             if use_range_probe and status == 206 and total >= 131072:
                 resp.read()
+                active_threads = min(threads, max(2, total // 65536))
                 downloaded = _download_multithreaded(final_url, tmp, name, total, threads, timeout, start)
             elif use_range_probe and status == 206:
                 resp.read()
+                active_threads = 1
                 full_req = urllib.request.Request(final_url, headers={"User-Agent": "POCOROOTNext/1.0"})
                 with urllib.request.urlopen(full_req, timeout=timeout) as full_resp:
                     downloaded = _download_single(full_resp, tmp, name, total, start)
             else:
+                active_threads = 1
                 downloaded = _download_single(resp, tmp, name, total, start)
 
-            _draw_progress(name, downloaded, total, start)
+            _draw_progress(name, downloaded, total, start, active_threads)
             sys.stdout.write("\n")
             sys.stdout.flush()
 
