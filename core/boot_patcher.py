@@ -14,7 +14,7 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from adb_fastboot import ToolNotFoundError, adb_shell, find_tool, run_cmd
+from adb_fastboot import ToolNotFoundError, adb_shell, download_with_progress, find_tool, run_cmd
 
 XIAOMI_CDN_HOSTS = (
     "https://cdnorg.d.miui.com",
@@ -24,18 +24,8 @@ XIAOMI_CDN_HOSTS = (
 
 
 def _atomic_download(url: str, dest: Path, expected_size: int | None = None) -> Path:
-    """Download URL to a .part temp file, verify size, and atomically rename."""
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_name(dest.name + ".part")
-    try:
-        urllib.request.urlretrieve(url, tmp)
-        if expected_size and tmp.stat().st_size != expected_size:
-            raise RuntimeError(f"Incomplete download for {dest.name}: got {tmp.stat().st_size} of {expected_size} bytes")
-        tmp.replace(dest)
-        return dest
-    except Exception:
-        tmp.unlink(missing_ok=True)
-        raise
+    """Download URL to a .part temp file with live progress bar, verify size, and atomically rename."""
+    return download_with_progress(url, dest, expected_size=expected_size, label=dest.name)
 
 
 def ensure_host_ksud(repo_root: Path) -> Path | None:
@@ -277,12 +267,13 @@ def download_stock_boot_from_release(
     if out_img.is_file() and out_img.stat().st_size == chosen.get("size"):
         return out_img
 
-    out_img.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = out_img.with_suffix(".img.part")
     print(f"[*] Downloading stock boot from GitHub Release ({chosen['name']})...")
-    urllib.request.urlretrieve(chosen["browser_download_url"], tmp_path)
-    tmp_path.replace(out_img)
-    return out_img
+    return download_with_progress(
+        chosen["browser_download_url"],
+        out_img,
+        expected_size=chosen.get("size"),
+        label=chosen["name"],
+    )
 
 
 def pull_boot_from_device(adb_bin: str, out_img: Path, partition: str = "init_boot") -> Path:

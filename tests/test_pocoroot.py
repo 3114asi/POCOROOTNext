@@ -104,13 +104,31 @@ class TestDeviceGuardLayer(unittest.TestCase):
 
 class TestBootPatcherLayer(unittest.TestCase):
     def test_atomic_download_rejects_truncated_file(self) -> None:
+        class FakeStream:
+            def __init__(self, data: bytes, total: int) -> None:
+                self._buf = io.BytesIO(data)
+                self.headers = {"Content-Length": str(total)}
+
+            def read(self, n: int = -1) -> bytes:
+                return self._buf.read(n)
+
+            def __enter__(self) -> FakeStream:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                pass
+
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "ksud"
-            with mock.patch("urllib.request.urlretrieve", side_effect=lambda _u, p: Path(p).write_bytes(b"short")):
+            with mock.patch("urllib.request.urlopen", return_value=FakeStream(b"short", 1000)):
                 with self.assertRaises(RuntimeError):
                     boot_patcher._atomic_download("https://example.com/ksud", dest, expected_size=1000)
             self.assertFalse(dest.exists())
             self.assertFalse((Path(tmp) / "ksud.part").exists())
+
+            with mock.patch("urllib.request.urlopen", return_value=FakeStream(b"A" * 1000, 1000)):
+                out = boot_patcher._atomic_download("https://example.com/ksud", dest, expected_size=1000)
+                self.assertEqual(out.stat().st_size, 1000)
 
     def test_resolve_stock_image_from_tgz_and_dir(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -202,7 +220,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp)
             with mock.patch("urllib.request.urlopen", return_value=FakeResp(json.dumps(fake_release).encode())), \
-                 mock.patch("urllib.request.urlretrieve", side_effect=lambda _u, p: Path(p).write_bytes(b"X" * 12)) as m_dl:
+                 mock.patch.object(pocoroot, "download_with_progress", side_effect=lambda _u, p, **_kw: (Path(p).write_bytes(b"X" * 12), Path(p))[1]) as m_dl:
                 out = pocoroot._download_github_asset("org/repo", ".zip", dest)
                 self.assertEqual(out.name, "Module-release.zip")
                 self.assertEqual(m_dl.call_count, 1)
@@ -212,7 +230,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
                 self.assertEqual(m_dl.call_count, 1)
 
             with mock.patch("urllib.request.urlopen", return_value=FakeResp(json.dumps(fake_release).encode())), \
-                 mock.patch("urllib.request.urlretrieve", side_effect=lambda _u, p: Path(p).write_bytes(b"Y" * 15)):
+                 mock.patch.object(pocoroot, "download_with_progress", side_effect=lambda _u, p, **_kw: (Path(p).write_bytes(b"Y" * 15), Path(p))[1]):
                 kmod = pocoroot._download_github_asset("okhsunrog/vpnhide", ".zip", dest, hint="kmod-android15-6.6")
                 self.assertEqual(kmod.name, "vpnhide-kmod-android15-6.6.zip")
 

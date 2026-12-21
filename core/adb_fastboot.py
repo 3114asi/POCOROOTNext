@@ -6,7 +6,9 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import time
+import urllib.request
 from pathlib import Path
 from typing import Sequence
 
@@ -110,3 +112,76 @@ def wait_for_adb(adb_bin: str, timeout_sec: int = 180) -> None:
                 return
         time.sleep(2)
     raise TimeoutError(f"Timed out after {timeout_sec}s waiting for Android boot completion over ADB.")
+
+
+def _fmt_size(num_bytes: float) -> str:
+    if num_bytes >= 1024 * 1024:
+        return f"{num_bytes / (1024 * 1024):.1f} MB"
+    if num_bytes >= 1024:
+        return f"{num_bytes / 1024:.0f} KB"
+    return f"{int(num_bytes)} B"
+
+
+def _fmt_eta(seconds: float) -> str:
+    s = max(0, int(seconds))
+    if s >= 60:
+        return f"{s // 60}m {s % 60:02d}s"
+    return f"{s}s"
+
+
+def download_with_progress(
+    url: str,
+    dest: Path,
+    *,
+    expected_size: int | None = None,
+    label: str | None = None,
+    timeout: int = 60,
+) -> Path:
+    """Download URL atomically to .part with a live terminal progress bar, speed, and ETA."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    name = label or dest.name
+    req = urllib.request.Request(url, headers={"User-Agent": "POCOROOTNext/1.0"})
+
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            hdr_len = resp.headers.get("Content-Length")
+            total = expected_size or (int(hdr_len) if hdr_len and hdr_len.isdigit() else 0)
+            downloaded = 0
+            start = time.monotonic()
+            last_draw = 0.0
+
+            with tmp.open("wb") as fh:
+                while True:
+                    chunk = resp.read(65536)
+                    if not chunk:
+                        break
+                    fh.write(chunk)
+                    downloaded += len(chunk)
+                    now = time.monotonic()
+                    if now - last_draw >= 0.1 or (total and downloaded >= total):
+                        elapsed = max(0.001, now - start)
+                        speed = downloaded / elapsed
+                        if total > 0:
+                            pct = min(100.0, downloaded * 100.0 / total)
+                            filled = int(pct // 5)
+                            bar = "#" * filled + "-" * (20 - filled)
+                            eta = _fmt_eta((total - downloaded) / speed) if speed > 0 else "--"
+                            line = f"\r[*] {name}: [{bar}] {pct:5.1f}% | {_fmt_size(downloaded)}/{_fmt_size(total)} | {_fmt_size(speed)}/s | ETA {eta}  "
+                        else:
+                            line = f"\r[*] {name}: {_fmt_size(downloaded)} | {_fmt_size(speed)}/s  "
+                        sys.stdout.write(line)
+                        sys.stdout.flush()
+                        last_draw = now
+            sys.stdout.write("\n")
+            sys.stdout.flush()
+
+        if expected_size and tmp.stat().st_size != expected_size:
+            raise RuntimeError(f"Incomplete download for {dest.name}: got {tmp.stat().st_size} of {expected_size} bytes")
+        tmp.replace(dest)
+        return dest
+    except Exception:
+        sys.stdout.write("\n")
+        sys.stdout.flush()
+        tmp.unlink(missing_ok=True)
+        raise

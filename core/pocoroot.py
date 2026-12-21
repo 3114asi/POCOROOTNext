@@ -19,6 +19,7 @@ from adb_fastboot import (  # noqa: E402
     adb_available,
     adb_has_root,
     adb_shell,
+    download_with_progress,
     fastboot_available,
     find_tool,
     run_cmd,
@@ -324,16 +325,12 @@ def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "
         if out.is_file() and (not expected_size or out.stat().st_size == expected_size):
             return out
         log(T("downloading", repo=repo, name=chosen["name"]))
-        tmp_out = out.with_name(out.name + ".part")
-        try:
-            urllib.request.urlretrieve(chosen["browser_download_url"], tmp_out)
-            if expected_size and tmp_out.stat().st_size != expected_size:
-                raise RuntimeError(f"Incomplete download: {tmp_out.stat().st_size} != {expected_size}")
-            tmp_out.replace(out)
-            return out
-        except Exception:
-            tmp_out.unlink(missing_ok=True)
-            raise
+        return download_with_progress(
+            chosen["browser_download_url"],
+            out,
+            expected_size=expected_size,
+            label=chosen["name"],
+        )
     except Exception as exc:
         warn(T("dl_failed", repo=repo, err=exc))
     return None
