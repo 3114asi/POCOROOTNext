@@ -336,5 +336,31 @@ class TestToolsLayer(unittest.TestCase):
                 self.assertIn("profiles/HOS4/profile.json", names)
 
 
+class TestUiLayer(unittest.TestCase):
+    def test_ui_renders_clean_cards_and_respects_no_color(self) -> None:
+        import contextlib
+        import io
+        import os
+        import ui
+
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, {"NO_COLOR": "1"}, clear=False), \
+             contextlib.redirect_stdout(buf):
+            ui.banner("POCOROOTNext", "OS: HOS4 | Device: onyx")
+            ui.step_header(1, 7, "Root")
+            ui.kv_card("Status", [("Device", "onyx"), ("Root", "ACTIVE")])
+            ui.ok("Done")
+            bar = ui.render_progress("Integrity-Box.zip", 500, 1000, 250.0, "2s", adb_fastboot._fmt_size)
+
+        out = buf.getvalue()
+        self.assertNotIn("\x1b[", out)
+        self.assertIn("POCOROOTNext", out)
+        self.assertIn("[1/7]", out)
+        self.assertIn("onyx", out)
+        self.assertIn("✔", out)
+        self.assertIn("50.0%", bar)
+        self.assertIn("ETA 2s", bar)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -162,14 +162,10 @@ def download_with_progress(
                     if now - last_draw >= 0.1 or (total and downloaded >= total):
                         elapsed = max(0.001, now - start)
                         speed = downloaded / elapsed
-                        if total > 0:
-                            pct = min(100.0, downloaded * 100.0 / total)
-                            filled = int(pct // 5)
-                            bar = "#" * filled + "-" * (20 - filled)
-                            eta = _fmt_eta((total - downloaded) / speed) if speed > 0 else "--"
-                            line = f"\r[*] {name}: [{bar}] {pct:5.1f}% | {_fmt_size(downloaded)}/{_fmt_size(total)} | {_fmt_size(speed)}/s | ETA {eta}  "
-                        else:
-                            line = f"\r[*] {name}: {_fmt_size(downloaded)} | {_fmt_size(speed)}/s  "
+                        eta = _fmt_eta((total - downloaded) / speed) if (total > 0 and speed > 0) else "--"
+                        import ui  # noqa: PLC0415
+
+                        line = ui.render_progress(name, downloaded, total, speed, eta, _fmt_size)
                         sys.stdout.write(line)
                         sys.stdout.flush()
                         last_draw = now

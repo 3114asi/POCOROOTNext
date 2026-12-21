@@ -40,25 +40,25 @@ from device_guard import (  # noqa: E402
     verify_fastboot,
 )
 from i18n import Translator  # noqa: E402
+import ui  # noqa: E402
 
 T = Translator()
 
 
 def log(msg: str) -> None:
-    print(f"[*] {msg}")
+    ui.log(msg)
 
 
 def ok(msg: str) -> None:
-    print(f"[+] {msg}")
+    ui.ok(msg)
 
 
 def warn(msg: str) -> None:
-    print(f"[!] {msg}")
+    ui.warn(msg)
 
 
 def die(msg: str, code: int = 1) -> None:
-    print(f"[-] {msg}", file=sys.stderr)
-    raise SystemExit(code)
+    ui.die(msg, code=code)
 
 
 def cmd_list_profiles() -> None:
@@ -66,15 +66,17 @@ def cmd_list_profiles() -> None:
     if not profiles:
         warn("No OS profiles found.")
         return
-    print(f"{'OS PROFILE':<12} {'HYPEROS':<12} {'ANDROID':<9} {'KSU / SUSFS':<22} {'DEVICE BOOTS'}")
-    print("-" * 78)
+    ui.banner("POCOROOTNext — OS Profiles", "Universal HyperOS / POCO Root & Detector Profiles")
+    print(f"  {ui.bold('PROFILE'.ljust(12))} {ui.bold('HYPEROS'.ljust(12))} {ui.bold('ANDROID'.ljust(9))} {ui.bold('KSU / SUSFS'.ljust(22))} {ui.bold('DEVICE BOOTS')}")
+    print("  " + ui.dim("─" * 76))
     for p in profiles:
         boots = ", ".join(
             f"{b['codename']} ({b['model']})" for b in p.get("_boots", {}).values()
-        ) or "any (no bundled boot yet)"
+        ) or "any (auto-sync OTA)"
         root_str = f"{p['root']['framework']} / {p['root']['susfs']}"
+        pid_col = f"{p['id']:<12}"
         print(
-            f"{p['id']:<12} {p['os']['name']:<12} {p['os']['android']:<9} {root_str:<22} {boots}"
+            f"  {ui.cyan(ui.bold(pid_col))} {p['os']['name']:<12} {p['os']['android']:<9} {ui.magenta(f'{root_str:<22}')} {boots}"
         )
 
 
@@ -82,27 +84,30 @@ def cmd_check(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
     if fastboot_available(fastboot_bin):
         info = verify_fastboot(fastboot_bin, profile, expected_codename=codename or None, require_unlocked=False)
         boot_entry = find_device_boot(profile, info["product"])
-        ok(
-            f"Fastboot verified: product={info['product']} unlocked={info['unlocked']} "
-            f"slot={info['slot']} boot_entry={'ready' if boot_entry else 'not bundled'}"
-        )
+        ui.kv_card("Fastboot Device", [
+            ("Product", ui.cyan(ui.bold(info["product"]))),
+            ("Bootloader", ui.green("unlocked") if info["unlocked"] == "yes" else ui.red(info["unlocked"])),
+            ("Active Slot", info["slot"]),
+            ("Boot Entry", ui.green("ready") if boot_entry else ui.yellow("auto-sync OTA")),
+        ])
         return
 
     if not adb_available(adb_bin):
         die("No device connected in ADB or Fastboot mode.")
 
     info = verify_adb(adb_bin, profile, expected_codename=codename or None, strict_os=False)
-    ok(
-        f"ADB verified: codename={info['codename']} model={info['model']} "
-        f"os={info['os_version']} ({info['hos_tag'] or 'n/a'}) android={info['android']}"
-    )
-    log(f"Kernel: {info['kernel']}")
+    rows = [
+        ("Device", f"{ui.cyan(ui.bold(info['codename']))} ({info['model']})"),
+        ("OS / Tag", f"{info['os_version']} ({info['hos_tag'] or 'n/a'}) • Android {info['android']}"),
+        ("Kernel", info["kernel"]),
+    ]
     if adb_has_root(adb_bin):
         ksud_ver = adb_shell(adb_bin, "/data/adb/ksud -V || ksud -V", su=True, check=False)
         susfs_ver = adb_shell(adb_bin, "ksud susfs version", su=True, check=False)
-        ok(f"Root active: ksud={ksud_ver or 'unknown'} susfs={susfs_ver or 'n/a'}")
+        rows.append(("Root (su)", ui.green(f"● ACTIVE (ksud={ksud_ver or 'unknown'}, susfs={susfs_ver or 'n/a'})")))
     else:
-        warn("Root (su) is not active yet.")
+        rows.append(("Root (su)", ui.yellow("○ NOT ACTIVE YET")))
+    ui.kv_card("ADB Device Status", rows)
 
 
 def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> Path:
@@ -719,7 +724,10 @@ def main() -> int:
             die(T("no_device_connect"), 1)
         die(str(exc), 1)
 
-    log(T("using_profile", profile=profile["id"], os_name=profile["os"]["name"], codename=codename or "auto"))
+    ui.banner(
+        "POCOROOTNext",
+        T("using_profile", profile=profile["id"], os_name=profile["os"]["name"], codename=codename or "auto"),
+    )
 
     if args.pull_boot:
         if not adb_available(adb_bin):
@@ -808,13 +816,21 @@ def main() -> int:
                     log(T("wait_adb"))
                     wait_for_adb(adb_bin, timeout_sec=180)
 
+        ui.step_header(1, 7, "Root & KernelSU-Next Manager")
         ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run)
+        ui.step_header(2, 7, "Userspace ksud & SUSFS")
         cmd_install_userspace(profile, codename, adb_bin)
+        ui.step_header(3, 7, "Debloat (Standard Apps Preserved)")
         cmd_debloat(profile, codename, adb_bin, dry_run=args.dry_run)
+        ui.step_header(4, 7, "KernelSU / Zygisk / Integrity Modules")
         cmd_modules(profile, codename, adb_bin, dry_run=args.dry_run)
+        ui.step_header(5, 7, "Xposed & Companion Apps")
         cmd_xposed_and_apps(profile, codename, adb_bin, dry_run=args.dry_run)
+        ui.step_header(6, 7, "HyperOS Settings, Island Wallpaper & OTA")
         cmd_settings(profile, codename, adb_bin, dry_run=args.dry_run)
+        ui.step_header(7, 7, "Detector Hardening (PIF, SUSFS, HMA)")
         cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run)
+        print()
         ok(T("auto_done"))
     return 0
 
