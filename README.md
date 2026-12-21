@@ -83,7 +83,8 @@ Connect your phone via USB (Fastboot mode for flashing, or Android with USB Debu
 | `--profile <ID>` | Select device profile manually (e.g. `HOS4`). Auto-detected if omitted. |
 | `--list-profiles` | List all supported device & OS profiles |
 | `--check` | Safely verify connected phone model, OS, root (`ksud`), and SUSFS (read-only) |
-| `--patch-boot <init_boot.img>` | Patch a stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`) |
+| `--pull-boot` | Dump stock `init_boot`/`boot` directly from the connected phone (root or custom recovery) and patch it with KSU-Next LKM |
+| `--patch-boot <src>` | Patch a stock `init_boot.img`, extracted ROM folder, or Fastboot `.tgz` archive with KernelSU-Next LKM |
 | `--flash` | Verify device codename & unlock state in Fastboot, detect active slot, and flash `init_boot` |
 | `--debloat` / `--debloat-restore` | Remove ads/MSA/bloatware while keeping standard apps (or restore all removed apps) |
 | `--userspace` | Push `ksud` and `ksu_susfs` binaries and enable SUSFS autoload |

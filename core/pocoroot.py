@@ -24,7 +24,7 @@ from adb_fastboot import (  # noqa: E402
     run_cmd,
     wait_for_adb,
 )
-from boot_patcher import patch_init_boot  # noqa: E402
+from boot_patcher import patch_init_boot, pull_boot_from_device  # noqa: E402
 from device_guard import (  # noqa: E402
     DeviceMismatchError,
     find_device_boot,
@@ -463,7 +463,8 @@ def main() -> int:
     parser.add_argument("--list-profiles", action="store_true", help="List universal OS profiles and supported device boots.")
     parser.add_argument("--check", action="store_true", help="Verify connected device model, OS, and root status.")
     parser.add_argument("--flash", action="store_true", help="Verify device codename in Fastboot and flash its patched boot/init_boot.")
-    parser.add_argument("--patch-boot", metavar="STOCK_IMG", help="Patch a stock init_boot.img with KSU-Next LKM for the device.")
+    parser.add_argument("--pull-boot", action="store_true", help="Dump stock init_boot/boot directly from connected phone and patch it.")
+    parser.add_argument("--patch-boot", metavar="STOCK_SRC", help="Patch a stock init_boot.img, ROM dir, or Fastboot .tgz with KSU-Next LKM.")
     parser.add_argument("--debloat", action="store_true", help="Remove bloatware while preserving standard system apps.")
     parser.add_argument("--debloat-restore", action="store_true", help="Restore debloated system apps.")
     parser.add_argument("--userspace", action="store_true", help="Install ksud and ksu_susfs binaries.")
@@ -496,14 +497,34 @@ def main() -> int:
 
     log(f"Universal OS profile: {profile['id']} ({profile['os']['name']}) | Device codename: {codename or 'auto'}")
 
+    if args.pull_boot:
+        if not adb_available(adb_bin):
+            die("Connect your phone via ADB (with root or custom recovery) to pull stock boot.")
+        if not codename:
+            die("Could not detect device codename over ADB.")
+        dev_meta = find_device_boot(profile, codename)
+        partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
+        img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
+        boot_dir = Path(profile["_dir"]) / "boots" / codename
+        stock_out = boot_dir / f"stock_{partition}.img"
+        patched_out = boot_dir / img_name
+        ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
+        log(f"Pulling stock {partition} from '{codename}'...")
+        pull_boot_from_device(adb_bin, stock_out, partition=partition)
+        ok(f"Pulled stock image: {stock_out}")
+        patch_init_boot(stock_out, patched_out, ksud, REPO_ROOT, partition=partition)
+        ok(f"Patched boot image ready: {patched_out}")
+        return 0
+
     if args.patch_boot:
         if not codename:
             die("Connect your phone or pass --device <codename> (e.g. --device onyx) to save the patched boot in the right folder.")
         ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
         dev_meta = find_device_boot(profile, codename)
+        partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
         img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
         out_img = Path(profile["_dir"]) / "boots" / codename / img_name
-        patch_init_boot(Path(args.patch_boot), out_img, ksud, REPO_ROOT)
+        patch_init_boot(Path(args.patch_boot), out_img, ksud, REPO_ROOT, partition=partition)
         ok(f"Patched boot image saved to: {out_img}")
         return 0
 
@@ -543,7 +564,7 @@ def main() -> int:
         ok("POCOROOTNext automated setup finished! Reboot once to activate all modules.")
 
     if not any([
-        args.check, args.flash, args.patch_boot, args.debloat, args.debloat_restore,
+        args.check, args.flash, args.pull_boot, args.patch_boot, args.debloat, args.debloat_restore,
         args.userspace, args.modules, args.apps, args.settings, args.detectors, args.auto,
     ]):
         parser.print_help()
