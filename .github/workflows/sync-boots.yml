@@ -1,0 +1,27 @@
+name: Auto-Sync Stock Boot Images from OTA
+
+on:
+  schedule:
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies & compile Android update_metadata.proto
+        run: |
+          pip install pyyaml remotezip protobuf grpcio-tools
+          curl -fsSL https://android.googlesource.com/platform/system/update_engine/+/refs/heads/main/update_metadata.proto?format=TEXT | base64 -d > tools/update_metadata.proto
+          python3 -m grpc_tools.protoc -I tools --python_out=tools tools/update_metadata.proto
+      - name: Sync new stock init_boot images to 'boots' release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/sync_boots.py

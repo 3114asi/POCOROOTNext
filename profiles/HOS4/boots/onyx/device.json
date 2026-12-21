@@ -1,7 +1,7 @@
 {
   "codename": "onyx",
   "model": "POCO F7",
-  "aliases": ["onyx_global", "onyx_ru"],
+  "aliases": ["onyx_global", "onyx_eea_global", "onyx_ru_global", "onyx_ru"],
   "soc": "Snapdragon 8s Gen 4",
   "flash_partition": "init_boot",
   "patched_image": "init_boot.img",
