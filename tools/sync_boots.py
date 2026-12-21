@@ -127,42 +127,54 @@ def main() -> int:
     existing = get_existing_release_assets(repo, "boots")
     print(f"[*] Existing assets in 'boots' release: {len(existing)}")
 
-    for dev in devices:
-        codename = dev["codename"].lower()
-        aliases = {codename, *[a.lower() for a in dev.get("aliases", [])]}
-        rom_prefix = dev.get("_rom_prefix", "")
-        partition = dev.get("flash_partition", "init_boot")
+    for item in updates:
+        if item.get("method") != "Recovery":
+            continue
+        item_code = str(item.get("codename", "")).lower()
+        item_name = str(item.get("name", "")).lower()
+        ver = str(item.get("version", ""))
+        link = str(item.get("link", ""))
 
-        for item in updates:
-            if item.get("method") != "Recovery":
-                continue
-            item_code = str(item.get("codename", "")).lower()
-            ver = str(item.get("version", ""))
-            link = str(item.get("link", ""))
-            if item_code not in aliases:
-                continue
+        # Match either a registered device alias OR any POCO device on HyperOS 4/3
+        matched_dev = None
+        for dev in devices:
+            aliases = {dev["codename"].lower(), *[a.lower() for a in dev.get("aliases", [])]}
+            if item_code in aliases:
+                matched_dev = dev
+                break
+
+        if matched_dev:
+            codename = matched_dev["codename"].lower()
+            rom_prefix = matched_dev.get("_rom_prefix", "")
+            partition = matched_dev.get("flash_partition", "init_boot")
             if rom_prefix and not ver.startswith(rom_prefix):
                 continue
+        elif "poco" in item_name and ver.startswith(("OS4.", "OS3.")):
+            # Normalize regional suffix (e.g. onyx_eea_global -> onyx)
+            codename = item_code.split("_")[0]
+            partition = "init_boot"
+        else:
+            continue
 
-            asset_name = f"{codename}-{ver}-{partition}.img"
-            if asset_name in existing:
-                continue
+        asset_name = f"{codename}-{ver}-{partition}.img"
+        if asset_name in existing:
+            continue
 
-            print(f"[*] New OTA found: {ver} ({item_code}) -> extracting {asset_name} via HTTP Range...")
-            with tempfile.TemporaryDirectory() as tmp:
-                out_img = Path(tmp) / asset_name
-                try:
-                    if extract_init_boot_via_http_range(link, partition, out_img):
-                        subprocess.run(
-                            ["gh", "release", "upload", "boots", str(out_img), "--repo", repo, "--clobber"],
-                            check=True,
-                        )
-                        existing.add(asset_name)
-                        print(f"[+] Uploaded {asset_name} to release 'boots'!")
-                    else:
-                        print(f"[!] Could not extract {partition} from {link}")
-                except Exception as exc:
-                    print(f"[!] Failed {asset_name}: {exc}")
+        print(f"[*] New OTA found: {ver} ({item_code} / {item.get('name')}) -> extracting {asset_name} via HTTP Range...")
+        with tempfile.TemporaryDirectory() as tmp:
+            out_img = Path(tmp) / asset_name
+            try:
+                if extract_init_boot_via_http_range(link, partition, out_img):
+                    subprocess.run(
+                        ["gh", "release", "upload", "boots", str(out_img), "--repo", repo, "--clobber"],
+                        check=True,
+                    )
+                    existing.add(asset_name)
+                    print(f"[+] Uploaded {asset_name} to release 'boots'!")
+                else:
+                    print(f"[!] Could not extract {partition} from {link}")
+            except Exception as exc:
+                print(f"[!] Failed {asset_name}: {exc}")
 
     return 0
 

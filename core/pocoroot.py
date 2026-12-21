@@ -106,15 +106,9 @@ def cmd_check(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
 def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> Path:
     """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing."""
     dev_meta = find_device_boot(profile, codename)
-    if not dev_meta:
-        die(
-            f"No device entry found for '{codename}' under profiles/{profile['id']}/boots/. "
-            f"Create profiles/{profile['id']}/boots/{codename}/device.json first."
-        )
-
-    partition = dev_meta.get("flash_partition", "init_boot")
-    img_name = dev_meta.get("patched_image", "init_boot.img")
-    boot_dir = Path(dev_meta["_dir"])
+    partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
+    img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
+    boot_dir = Path(dev_meta["_dir"]) if dev_meta else (Path(profile["_dir"]) / "boots" / codename)
     boot_img = boot_dir / img_name
     if boot_img.is_file():
         return boot_img
@@ -139,7 +133,7 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
     rom_ver = ""
     if adb_available(adb_bin):
         rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
-    if not rom_ver:
+    if not rom_ver and dev_meta:
         rom_ver = dev_meta.get("rom_version", "")
 
     downloaded = download_stock_boot_from_release(
@@ -164,18 +158,14 @@ def cmd_flash(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
     fb_info = verify_fastboot(fastboot_bin, profile, expected_codename=codename or None, require_unlocked=True)
     actual_codename = fb_info["product"]
     dev_meta = find_device_boot(profile, actual_codename)
-    if not dev_meta:
-        die(
-            f"No boot entry found for '{actual_codename}' under profiles/{profile['id']}/boots/. "
-            f"Create profiles/{profile['id']}/boots/{actual_codename}/device.json first."
-        )
 
     slot = fb_info.get("slot") or "a"
-    partition = dev_meta.get("flash_partition", "init_boot")
+    partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
     target_part = f"{partition}_{slot}" if slot in ("a", "b") else partition
     boot_img = ensure_patched_boot(profile, actual_codename, adb_bin, dry_run=dry_run)
 
-    ok(f"Device verified: {actual_codename} ({dev_meta['model']}, unlocked={fb_info['unlocked']}, slot={slot})")
+    model_name = dev_meta["model"] if dev_meta else actual_codename
+    ok(f"Device verified: {actual_codename} ({model_name}, unlocked={fb_info['unlocked']}, slot={slot})")
     log(f"Flashing {boot_img} -> {target_part}")
     if dry_run:
         log(f"[DRY-RUN] {fastboot_bin} flash {target_part} {boot_img}")
