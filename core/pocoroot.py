@@ -586,6 +586,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                         run_cmd([adb_bin, "push", str(sp_local), "/data/local/tmp/zn_sepolicy.rule"], check=True)
                     adb_shell(
                         adb_bin,
+                        "mkdir -p /data/adb/pocoroot && cp -f /data/local/tmp/zn_sepolicy.rule /data/adb/pocoroot/zn_sepolicy.rule && chmod 644 /data/adb/pocoroot/zn_sepolicy.rule; "
                         "for d in /data/adb/modules_update/zygisksu /data/adb/modules/zygisksu; do "
                         "  [ -d \"$d\" ] && cp -f /data/local/tmp/zn_sepolicy.rule \"$d/sepolicy.rule\" && chmod 644 \"$d/sepolicy.rule\"; "
                         "done; rm -f /data/local/tmp/zn_sepolicy.rule",
@@ -1097,6 +1098,8 @@ def verify_and_heal_settings(adb_bin: str) -> None:
         warn("Zygisk Next (zygisksu) was disabled or reported an error after boot; re-enabling...")
         adb_shell(
             adb_bin,
+            "[ -f /data/adb/pocoroot/zn_sepolicy.rule ] && [ -d /data/adb/modules/zygisksu ] && [ ! -s /data/adb/modules/zygisksu/sepolicy.rule ] && "
+            "cp -f /data/adb/pocoroot/zn_sepolicy.rule /data/adb/modules/zygisksu/sepolicy.rule && chmod 644 /data/adb/modules/zygisksu/sepolicy.rule; "
             "[ -f /data/adb/modules/zygisksu/module.prop.orig ] && cp -f /data/adb/modules/zygisksu/module.prop.orig /data/adb/modules/zygisksu/module.prop; "
             "rm -f /data/adb/zygisksu/.injecting /data/adb/zygisksu/.abort_msg /data/adb/modules/zygisksu/disable && "
             "/data/adb/ksud module enable zygisksu >/dev/null 2>&1 || true",

@@ -39,10 +39,18 @@ settings put system use_control_panel 1 2>/dev/null || true
 cmd device_config override privacy bg_location_check_is_enabled false 2>/dev/null || true
 cmd device_config override privacy safety_center_notifications_enabled false 2>/dev/null || true
 
-# 3. Restore HMA-OSS config RW permissions & KSU feature persistence
+# 3. Restore HMA-OSS config RW permissions, Zygisk Next sepolicy/state & KSU feature persistence
 for f in /data/misc/hide_my_applist_*/config.json; do
   [ -f "$f" ] && chown system:system "$f" && chmod 666 "$f"
 done
+if [ -d /data/adb/modules/zygisksu ]; then
+  [ -f "$STATE_DIR/zn_sepolicy.rule" ] && [ ! -s /data/adb/modules/zygisksu/sepolicy.rule ] && \
+    cp -f "$STATE_DIR/zn_sepolicy.rule" /data/adb/modules/zygisksu/sepolicy.rule && chmod 644 /data/adb/modules/zygisksu/sepolicy.rule
+  [ -f /data/adb/modules/zygisksu/module.prop.orig ] && grep -q '❌' /data/adb/modules/zygisksu/module.prop 2>/dev/null && \
+    cp -f /data/adb/modules/zygisksu/module.prop.orig /data/adb/modules/zygisksu/module.prop
+  rm -f /data/adb/zygisksu/.injecting /data/adb/zygisksu/.abort_msg /data/adb/modules/zygisksu/disable
+  /data/adb/ksud module enable zygisksu >/dev/null 2>&1 || true
+fi
 /data/adb/ksud feature save >/dev/null 2>&1 || true
 
 printf '%s\n' "$CUR_FP" > "$FP_FILE"
