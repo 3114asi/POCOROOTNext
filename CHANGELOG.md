@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.0.2 (2026-12-21)
+- **Zygisk Next Auto-Heal:** Added automatic detection and re-enabling of disabled `zygisksu` (`.abort_msg` / `.injecting` / `disable` cleanup + `ksud module enable zygisksu`) in `verify_and_heal_settings()`.
 - **Universal Preload Whitelist Debloat:** Added `_find_unknown_preload_bloat()` in `core/pocoroot.py` (`cmd_debloat`): automatically removes any unknown 3rd-party ROM preload (`pm list packages -i -3` with `installer=null` / `mipicks` / `analytics` / `preload`) not in `config/debloat.keep`, `config/apps.manifest`, or standard Android/Xiaomi prefixes, while preserving Play Store (`com.android.vending`) user-installed apps.
 - **Preload Debloat Update:** Added `ru.yandex.music`, `com.tanksblitz`, `com.zvooq.openplay`, and `com.playspare.supermarket.store.simulator` to `config/debloat-user.txt`.
 - **High-Volume Warning Bypass & 2-Pass Power Guard:** Added `audio.safemedia.bypass=true` and `audio.safemedia.force=false` via `resetprop` in `config/settings/volume-safety.sh` (installed in both `post-fs-data.d` and `service.d`), and upgraded `zz-pocoroot-gestures.sh` to a 2-pass (`15s` + `45s`) guard so late HyperOS boot initialization never resets `power_button_long_press` to `0`.

@@ -415,6 +415,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             "",   # re-apply power_button_long_press=1
             '{"isOverlay":false,"isSystemDefault":false}',  # keyguard_shortcut_right
             "",   # chmod boot scripts
+            "[]", # ksud module list
         ]
         with mock.patch.object(pocoroot, "adb_shell", side_effect=responses) as m_sh:
             pocoroot.verify_and_heal_settings("adb")

@@ -1074,6 +1074,17 @@ def verify_and_heal_settings(adb_bin: str) -> None:
         check=False,
     )
 
+    mods_raw = str(adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False) or "")
+    if '"id": "zygisksu"' in mods_raw and '"enabled": "false"' in mods_raw:
+        warn("Zygisk Next (zygisksu) was disabled after boot; re-enabling...")
+        adb_shell(
+            adb_bin,
+            "rm -f /data/adb/zygisksu/.injecting /data/adb/zygisksu/.abort_msg /data/adb/modules/zygisksu/disable && "
+            "/data/adb/ksud module enable zygisksu >/dev/null 2>&1 || true",
+            su=True,
+            check=False,
+        )
+
 
 def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
     verify_adb(adb_bin, profile, expected_codename=codename or None, strict_os=False)
