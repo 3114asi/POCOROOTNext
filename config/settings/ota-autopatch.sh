@@ -119,12 +119,9 @@ mkdir -p "$STATE_DIR" 2>/dev/null
     CUR_HASH="$(get_part_hash "$PART_DEV")"
 
     # 1. Primary universal check: inactive init_boot/boot hash changed AND update_engine_lazy stopped
+    # Trigger immediately without extra sleep so patching finishes before user taps Reboot.
     if [ -n "$CUR_HASH" ] && [ -n "$BASE_HASH" ] && [ "$CUR_HASH" != "$BASE_HASH" ]; then
-      if [ "$UE_STATE" != "running" ]; then
-        sleep 5
-        STABLE_HASH="$(get_part_hash "$PART_DEV")"
-        [ "$STABLE_HASH" = "$CUR_HASH" ] && OTA_READY=1
-      fi
+      [ "$UE_STATE" != "running" ] && OTA_READY=1
     fi
 
     # 2. Secondary check via bootctl (on HIDL bootctrl devices)
@@ -166,7 +163,7 @@ mkdir -p "$STATE_DIR" 2>/dev/null
     fi
 
     if [ "$UE_STATE" = "running" ] || [ "$HAS_DL_ZIP" -eq 1 ]; then
-      sleep 3
+      sleep 1
     else
       sleep 15
     fi
