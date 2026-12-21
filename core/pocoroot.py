@@ -427,7 +427,12 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             continue
 
         if mod_id == "integrity-box":
-            adb_shell(adb_bin, "mkdir -p /data/adb/Box-Brain && touch /data/adb/Box-Brain/skip", su=True, check=False)
+            adb_shell(
+                adb_bin,
+                "mkdir -p /data/adb/Box-Brain && touch /data/adb/Box-Brain/skip /data/adb/Box-Brain/.bootloop_prompted /data/adb/Box-Brain/.adblock_prompted",
+                su=True,
+                check=False,
+            )
 
         remote_zip = f"/data/local/tmp/{zip_path.name}"
         run_cmd([adb_bin, "push", str(zip_path), remote_zip], check=True)
@@ -435,7 +440,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             [adb_bin, "shell", f"su -c '/data/adb/ksud module install \"{remote_zip}\" </dev/null && rm -f \"{remote_zip}\"'"],
             check=False,
             input_text="",
-            timeout=180,
+            timeout=300,
         )
         if res.returncode != 0:
             adb_shell(adb_bin, f"rm -f '{remote_zip}'", su=True, check=False)
