@@ -1034,8 +1034,9 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
     ok(T("settings_ok"))
 
 
-def verify_and_heal_settings(adb_bin: str) -> None:
-    """Verify critical power-button, gesture, and boot-guard settings, auto-healing any drift."""
+def verify_and_heal_settings(adb_bin: str) -> bool:
+    """Verify critical power-button, gesture, and boot-guard settings, auto-healing any drift. Returns True if reboot is needed."""
+    needs_reboot = False
     checks = [
         ("global", "power_button_long_press", "1"),
         ("system", "long_press_power_key", "none"),
@@ -1106,6 +1107,8 @@ def verify_and_heal_settings(adb_bin: str) -> None:
             su=True,
             check=False,
         )
+        needs_reboot = True
+    return needs_reboot
 
 
 def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -1377,6 +1380,10 @@ def main() -> int:
             dev_meta = find_device_boot(profile, codename)
             boot_dir = Path(dev_meta["_dir"]) if dev_meta else (Path(profile["_dir"]) / "boots" / codename)
             flashed_marker = boot_dir / ".flashed"
+            if flashed_marker.is_file() and not args.dry_run:
+                ksu_pkg = adb_shell(adb_bin, "pm list packages com.rifsxd.ksunext", check=False)
+                if "package:com.rifsxd.ksunext" not in ksu_pkg:
+                    flashed_marker.unlink(missing_ok=True)
             if not flashed_marker.is_file():
                 patched_out = ensure_patched_boot(profile, codename, adb_bin, dry_run=args.dry_run)
                 if patched_out.is_file() and not args.dry_run:
@@ -1423,7 +1430,11 @@ def main() -> int:
             log("Rebooting to apply wallpaper, AOD, blur, and detector hardening...")
             run_cmd([adb_bin, "reboot"], check=True)
             wait_for_adb(adb_bin, timeout_sec=180)
-            verify_and_heal_settings(adb_bin)
+            if verify_and_heal_settings(adb_bin):
+                log("Rebooting once more to activate healed Zygisk Next...")
+                run_cmd([adb_bin, "reboot"], check=True)
+                wait_for_adb(adb_bin, timeout_sec=180)
+                verify_and_heal_settings(adb_bin)
             cmd_check(profile, codename, adb_bin, fastboot_bin)
         print()
         ok(T("auto_done"))

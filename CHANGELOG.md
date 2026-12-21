@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.0.2 (2026-12-21)
+- **Deep Audit Fixes:** Backgrounded `config/settings/ota-autopatch.sh` polling loop in `( ... ) >/dev/null 2>&1 &` so `service.d` never blocks; made `verify_and_heal_settings()` return `needs_reboot=True` when healing `zygisksu` so `--auto` triggers an automatic activation reboot; auto-cleared stale `.flashed` marker in `--auto` when `com.rifsxd.ksunext` is not installed (fresh ROM wipe).
 - **Zygisk Next `sepolicy.rule` Fix:** Fixed `Zygisk Next 1.5.3` failing `verify1` (`Module files corrupted`) under `Hybrid Mount metainstall` (`mv sepolicy.rule: Permission denied`): `cmd_modules()` now extracts `sepolicy.rule` directly from the `zygisksu` ZIP into `modules_update/zygisksu` (and `modules/zygisksu`) plus `/data/adb/pocoroot/zn_sepolicy.rule`, and both `verify_and_heal_settings()` and `config/settings/ota-heal.sh` restore `sepolicy.rule` and `module.prop.orig` automatically if needed.
 - **Zygisk Next Auto-Heal:** Added automatic detection and re-enabling of disabled `zygisksu` (`.abort_msg` / `.injecting` / `disable` cleanup + `ksud module enable zygisksu`) in `verify_and_heal_settings()`.
 - **Universal Preload Whitelist Debloat:** Added `_find_unknown_preload_bloat()` in `core/pocoroot.py` (`cmd_debloat`): automatically removes any unknown 3rd-party ROM preload (`pm list packages -i -3` with `installer=null` / `mipicks` / `analytics` / `preload`) not in `config/debloat.keep`, `config/apps.manifest`, or standard Android/Xiaomi prefixes, while preserving Play Store (`com.android.vending`) user-installed apps.

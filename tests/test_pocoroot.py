@@ -420,9 +420,23 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             "[]", # ksud module list
         ]
         with mock.patch.object(pocoroot, "adb_shell", side_effect=responses) as m_sh:
-            pocoroot.verify_and_heal_settings("adb")
+            needs_reboot = pocoroot.verify_and_heal_settings("adb")
+            self.assertFalse(needs_reboot)
             sh_cmds = [c[0][1] for c in m_sh.call_args_list]
             self.assertTrue(any("settings put global power_button_long_press 1" in s for s in sh_cmds))
+
+        # Verify zygisksu disabled triggers heal + needs_reboot=True
+        heal_responses = [
+            "1", "none", "turn_on_torch", "1", "2", "2", "2", "0",
+            "mLongPressOnPowerBehavior=LONG_PRESS_POWER_GLOBAL_ACTIONS",
+            '{"isOverlay":false,"isSystemDefault":false}',
+            "",
+            '[{"id": "zygisksu", "enabled": "false"}]',
+            "",
+        ]
+        with mock.patch.object(pocoroot, "adb_shell", side_effect=heal_responses) as m_sh2:
+            self.assertTrue(pocoroot.verify_and_heal_settings("adb"))
+            self.assertTrue(any("ksud module enable zygisksu" in c[0][1] for c in m_sh2.call_args_list))
 
     def test_cmd_detectors_pushes_pif_ksu_and_susfs(self) -> None:
         profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
