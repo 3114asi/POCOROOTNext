@@ -6,7 +6,7 @@
 
 [![Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=for-the-badge&logo=python)](https://github.com/3114asi/POCOROOTNext)
 [![HyperOS](https://img.shields.io/badge/HyperOS-4%20%26%203-orange?style=for-the-badge&logo=xiaomi)](https://github.com/3114asi/POCOROOTNext/releases)
-[![Root](https://img.shields.io/badge/KernelSU--Next-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
+[![Root](https://img.shields.io/badge/KernelSU--Next%20v3.4.2-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Languages](https://img.shields.io/badge/Docs-20%20Languages-purple?style=for-the-badge)](#-20-languages)
 [![Donate](https://img.shields.io/badge/Support-Donate-ff69b4?style=for-the-badge)](DONATE.md)
 
@@ -50,7 +50,7 @@ Every device and HyperOS branch has its own isolated profile with its own `boot`
 
 | Profile ID | Device | Codename | OS / Android | Root / KMI | Status |
 | :--- | :--- | :---: | :--- | :--- | :---: |
-| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Ready |
+| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Ready |
 | `_template` | *Any POCO / Xiaomi* | `custom` | HyperOS 3 / 4 | Extensible profile template | 🧩 Template |
 
 > 💡 **Want to add another phone?** Copy `profiles/_template/` to `profiles/<MODEL>_HOS<VER>/`, set `codename` and `rom_prefix` in `profile.json`, and place the device's `init_boot.img` in `boot/`.

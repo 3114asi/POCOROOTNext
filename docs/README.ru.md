@@ -6,7 +6,7 @@
 
 [![Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=for-the-badge&logo=python)](https://github.com/3114asi/POCOROOTNext)
 [![HyperOS](https://img.shields.io/badge/HyperOS-4%20%26%203-orange?style=for-the-badge&logo=xiaomi)](https://github.com/3114asi/POCOROOTNext/releases)
-[![Root](https://img.shields.io/badge/KernelSU--Next-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
+[![Root](https://img.shields.io/badge/KernelSU--Next%20v3.4.2-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Languages](https://img.shields.io/badge/Docs-20%20Languages-purple?style=for-the-badge)](#-20-языков)
 [![Donate](https://img.shields.io/badge/Support-Donate-ff69b4?style=for-the-badge)](../DONATE.md)
 
@@ -50,7 +50,7 @@
 
 | ID профиля | Модель | Кодовое имя | ОС / Android | Root / KMI | Статус |
 | :--- | :--- | :---: | :--- | :--- | :---: |
-| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Готово |
+| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Готово |
 | `_template` | *Любой POCO / Xiaomi* | `custom` | HyperOS 3 / 4 | Расширяемый шаблон профиля | 🧩 Шаблон |
 
 > 💡 **Хотите добавить другой телефон?** Скопируйте `profiles/_template/` в `profiles/<МОДЕЛЬ>_HOS<ВЕРСИЯ>/`, укажите `codename` и `rom_prefix` в `profile.json` и положите `init_boot.img` этой модели в папку `boot/`.

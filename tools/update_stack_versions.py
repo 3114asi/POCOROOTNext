@@ -86,6 +86,33 @@ def update_hos4_profile(token: str | None, *, dry_run: bool = False) -> list[str
     return changes
 
 
+def sync_docs_versions(dry_run: bool = False) -> list[str]:
+    """Keep README.md and docs/README.*.md badges/tables in sync with profile.json & modules.lock."""
+    prof = json.loads((REPO_ROOT / "profiles" / "HOS4" / "profile.json").read_text(encoding="utf-8"))
+    ksu_ver = prof["root"].get("version", "v3.4.2")
+    susfs_ver = prof["root"].get("susfs", "2.3.0")
+
+    doc_files = [REPO_ROOT / "README.md", *sorted((REPO_ROOT / "docs").glob("README.*.md"))]
+    updated: list[str] = []
+    for doc in doc_files:
+        text = doc.read_text(encoding="utf-8")
+        new_text = re.sub(
+            r"KernelSU--Next(?:%20v?[0-9A-Za-z._-]+)?-SUSFS%20[0-9.]+-green",
+            f"KernelSU--Next%20{ksu_ver}-SUSFS%20{susfs_ver}-green",
+            text,
+        )
+        new_text = re.sub(
+            r"KSU-Next(?:\s+v?[0-9A-Za-z._-]+)?\s+uapi\s+\d+\s+\+\s+SUSFS\s+[0-9.]+",
+            f"KSU-Next {ksu_ver} uapi {prof['root']['uapi']} + SUSFS {susfs_ver}",
+            new_text,
+        )
+        if new_text != text:
+            updated.append(doc.name)
+            if not dry_run:
+                doc.write_text(new_text, encoding="utf-8")
+    return updated
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Update POCOROOTNext stack versions from GitHub Releases.")
     parser.add_argument("--dry-run", action="store_true", help="Check updates without writing files.")
@@ -93,6 +120,9 @@ def main() -> int:
 
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     changes = update_modules_lock(token, dry_run=args.dry_run) + update_hos4_profile(token, dry_run=args.dry_run)
+    doc_updates = sync_docs_versions(dry_run=args.dry_run)
+    if doc_updates:
+        changes.append(f"docs synced ({len(doc_updates)} files)")
 
     if not changes:
         print("[*] All modules, KernelSU-Next, and SUSFS are already up to date.")
