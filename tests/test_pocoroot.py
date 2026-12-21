@@ -260,6 +260,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
                 self.assertTrue(any("/data/adb/ksud module install" in c for c in cmds))
                 self.assertTrue(any("adb reboot" in c for c in cmds))
                 self.assertTrue(any("/data/adb/ksud module list" in str(c) for c in m_sh.call_args_list))
+                self.assertTrue(any("/data/adb/ksud module risk disable" in str(c) for c in m_sh.call_args_list))
 
             with mock.patch.object(pocoroot, "verify_adb"), \
                  mock.patch.object(pocoroot, "adb_has_root", return_value=True), \

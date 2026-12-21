@@ -378,6 +378,8 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
 
     mod_dir = REPO_ROOT / "userspace" / "modules"
     mod_dir.mkdir(parents=True, exist_ok=True)
+    if not dry_run:
+        adb_shell(adb_bin, "/data/adb/ksud module risk disable || true", su=True, check=False)
     installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
     missing_required = 0
 
@@ -445,6 +447,9 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             run_cmd([adb_bin, "reboot"], check=True)
             wait_for_adb(adb_bin, timeout_sec=180)
             installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
+
+    if not dry_run:
+        adb_shell(adb_bin, "/data/adb/ksud module risk enable || true", su=True, check=False)
 
     if missing_required and not dry_run:
         die(f"Missing {missing_required} required module(s); aborting instead of silently skipping.")
