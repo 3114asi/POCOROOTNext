@@ -573,6 +573,13 @@ def main() -> int:
     if args.detectors:
         cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run)
 
+    if not any([
+        args.check, args.flash, args.pull_boot, args.patch_boot, args.debloat, args.debloat_restore,
+        args.userspace, args.modules, args.apps, args.settings, args.detectors, args.auto,
+    ]):
+        log(T("auto_default"))
+        args.auto = True
+
     if args.auto:
         if fastboot_available(fastboot_bin):
             cmd_flash(profile, codename, fastboot_bin, dry_run=args.dry_run)
@@ -611,12 +618,6 @@ def main() -> int:
         cmd_settings(profile, codename, adb_bin, dry_run=args.dry_run)
         cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run)
         ok(T("auto_done"))
-
-    if not any([
-        args.check, args.flash, args.pull_boot, args.patch_boot, args.debloat, args.debloat_restore,
-        args.userspace, args.modules, args.apps, args.settings, args.detectors, args.auto,
-    ]):
-        parser.print_help()
     return 0
 
 
