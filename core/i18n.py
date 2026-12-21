@@ -16,6 +16,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     "en": {
         "using_profile": "OS profile: {profile} ({os_name}) | Device codename: {codename}",
         "no_device": "No device detected in ADB or Fastboot mode.",
+        "no_device_connect": "No device detected. Connect your phone via USB (enable USB Debugging or enter Fastboot mode) and try again.",
         "need_root": "Root (su) is required. Flash patched init_boot.img and reboot first.",
         "wait_adb": "Waiting for device to boot into Android (ADB)...",
         "wait_fb": "Waiting for device in Fastboot mode...",
@@ -46,6 +47,7 @@ MESSAGES: dict[str, dict[str, str]] = {
     "ru": {
         "using_profile": "Профиль ОС: {profile} ({os_name}) | Кодовое имя устройства: {codename}",
         "no_device": "Устройство не найдено ни в ADB, ни в Fastboot.",
+        "no_device_connect": "Телефон не обнаружен. Подключите устройство по USB (включите отладку по USB или режим Fastboot) и повторите запуск.",
         "need_root": "Требуется root (su). Сначала прошейте пропатченный init_boot.img и перезагрузите телефон.",
         "wait_adb": "Ожидание загрузки устройства в Android (ADB)...",
         "wait_fb": "Ожидание устройства в режиме Fastboot...",

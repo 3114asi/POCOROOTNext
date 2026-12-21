@@ -518,6 +518,10 @@ def main() -> int:
         )
     except DeviceMismatchError as exc:
         die(str(exc), 2)
+    except (RuntimeError, FileNotFoundError) as exc:
+        if not adb_available(adb_bin) and not fastboot_available(fastboot_bin):
+            die(T("no_device_connect"), 1)
+        die(str(exc), 1)
 
     log(T("using_profile", profile=profile["id"], os_name=profile["os"]["name"], codename=codename or "auto"))
 
