@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.0.2 (2026-12-21)
+- **Lockscreen Clean Shortcuts:** Removed the right-side camera shortcut (`keyguard_shortcut_right` and `keyguard_shortcut_left` set to `{"isOverlay":false,"isSystemDefault":false}`) in `core/pocoroot.py` (`cmd_settings` + `verify_and_heal_settings`) and `config/settings/ota-heal.sh`.
 - **HOSF7 IB & Vector Adaptation:** Ported `profiles/HOS4/pif/target.txt`, `config/settings/zz-ib-adapt.sh` (`post-fs-data.d` auto-adapt on IB updates, removes `Box-Brain/zygisk`, restores `target.txt` & `integrity.box.prop`, fixes `MODDIR=` in `tricky.sh`), `config/settings/zz-tsoss.sh` (`setsid` detached TrickyStoreOSS launcher in `boot-completed.d`), Vector `unshare -m` & `tmpfs` daemon patch for Android 16/17, Activity Control background-notification suppression (`battery_tip_constants` + SecurityCenter), and `gms.unstable` force-stop in `cmd_detectors()`.
 - **Integrity-Box v54 Unattended Fix:** Added `_prepare_unattended_ib_zip()` in `core/pocoroot.py` to strip blocking `getevent -ql` volume-key prompts (`manage_safemode`, `manage_adblock`, `manage_bootloop_saver`) and cap `key.sh` at `timeout 20` before pushing `Integrity-Box` to the device, preventing 300s `ksud module install` timeouts on offline or fresh devices.
 - **ADB-First `--auto` Guard:** `--auto` (default `./install.sh` / `install.bat` mode) now requires starting from Android (ADB) with USB Debugging authorized, instead of flashing in Fastboot and hanging when ADB is not yet enabled on a fresh ROM (`--flash` remains available for manual Fastboot flashing).

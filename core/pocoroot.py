@@ -722,6 +722,9 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put system auto_add_app_shortcut 0",
         "settings put system recommend_app_enable 0",
         "settings put system app_category_enable 0",
+        # Lockscreen: remove left/right shortcuts (including right-side camera icon)
+        "settings put secure keyguard_shortcut_left '{\"isOverlay\":false,\"isSystemDefault\":false}'",
+        "settings put secure keyguard_shortcut_right '{\"isOverlay\":false,\"isSystemDefault\":false}'",
         # Control Center QS tiles
         "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
         "settings put system tile_host_edited_by_user 1",
@@ -970,6 +973,16 @@ def verify_and_heal_settings(adb_bin: str) -> None:
         adb_shell(
             adb_bin,
             "settings put system long_press_power_key none && settings put global power_button_long_press 1",
+            su=True,
+            check=False,
+        )
+
+    ks_right = str(adb_shell(adb_bin, "settings get secure keyguard_shortcut_right", su=True, check=False) or "").strip()
+    if "CAMERA_CAPTURE" in ks_right or "com.android.camera" in ks_right:
+        warn("Lockscreen right shortcut reverted to camera; removing it...")
+        adb_shell(
+            adb_bin,
+            "settings put secure keyguard_shortcut_right '{\"isOverlay\":false,\"isSystemDefault\":false}'",
             su=True,
             check=False,
         )

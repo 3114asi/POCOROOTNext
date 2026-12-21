@@ -30,6 +30,8 @@ settings put system support_double_press_mode 1 2>/dev/null || true
 settings put system long_press_power_key none 2>/dev/null || true
 settings put global power_button_long_press 1 2>/dev/null || true
 settings put global power_button_very_long_press 0 2>/dev/null || true
+settings put secure keyguard_shortcut_left '{"isOverlay":false,"isSystemDefault":false}' 2>/dev/null || true
+settings put secure keyguard_shortcut_right '{"isOverlay":false,"isSystemDefault":false}' 2>/dev/null || true
 cmd device_config override privacy bg_location_check_is_enabled false 2>/dev/null || true
 cmd device_config override privacy safety_center_notifications_enabled false 2>/dev/null || true
 

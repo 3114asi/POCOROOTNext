@@ -362,6 +362,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("app_category_enable 0" in s for s in sh_cmds))
             self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
             self.assertTrue(any("battery_tip_constants app_restriction_enabled=false" in s for s in sh_cmds))
+            self.assertTrue(any("keyguard_shortcut_right" in s for s in sh_cmds))
 
     def test_verify_and_heal_settings_fixes_power_button_drift(self) -> None:
         responses = [
@@ -372,6 +373,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             "1",  # support_double_press_mode
             "mLongPressOnPowerBehavior=LONG_PRESS_POWER_NOTHING",  # dumpsys window policy
             "",   # re-apply power_button_long_press=1
+            '{"isOverlay":false,"isSystemDefault":false}',  # keyguard_shortcut_right
             "",   # chmod boot scripts
         ]
         with mock.patch.object(pocoroot, "adb_shell", side_effect=responses) as m_sh:
