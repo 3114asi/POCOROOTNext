@@ -4,5 +4,7 @@
   "aliases": ["onyx_global", "onyx_ru"],
   "soc": "Snapdragon 8s Gen 4",
   "flash_partition": "init_boot",
-  "patched_image": "init_boot.img"
+  "patched_image": "init_boot.img",
+  "rom_version": "OS4.0.2.0.XOLMIXM",
+  "rom_filename": "onyx_global_images_OS4.0.2.0.XOLMIXM_20251120.0000.00_17.0_global_0000000000.tgz"
 }

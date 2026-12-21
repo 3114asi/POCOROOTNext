@@ -24,7 +24,12 @@ from adb_fastboot import (  # noqa: E402
     run_cmd,
     wait_for_adb,
 )
-from boot_patcher import patch_init_boot, pull_boot_from_device  # noqa: E402
+from boot_patcher import (  # noqa: E402
+    download_stock_rom,
+    find_local_stock_rom,
+    patch_init_boot,
+    pull_boot_from_device,
+)
 from device_guard import (  # noqa: E402
     DeviceMismatchError,
     find_device_boot,
@@ -99,7 +104,64 @@ def cmd_check(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
         warn("Root (su) is not active yet.")
 
 
-def cmd_flash(profile: dict[str, Any], codename: str, fastboot_bin: str, *, dry_run: bool = False) -> None:
+def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> Path:
+    """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing."""
+    dev_meta = find_device_boot(profile, codename)
+    if not dev_meta:
+        die(
+            f"No device entry found for '{codename}' under profiles/{profile['id']}/boots/. "
+            f"Create profiles/{profile['id']}/boots/{codename}/device.json first."
+        )
+
+    partition = dev_meta.get("flash_partition", "init_boot")
+    img_name = dev_meta.get("patched_image", "init_boot.img")
+    boot_dir = Path(dev_meta["_dir"])
+    boot_img = boot_dir / img_name
+    if boot_img.is_file():
+        return boot_img
+
+    if dry_run:
+        log(f"[DRY-RUN] Would locate/download stock {partition}.img for '{codename}' and patch it on this PC.")
+        return boot_img
+
+    log(T("auto_pull_patch"))
+    # 1. Try local Fastboot ROM in roms/ or Downloads/Загрузки
+    local_rom = find_local_stock_rom(REPO_ROOT, codename, profile["os"].get("hos_tag", ""), partition=partition)
+    if local_rom is not None:
+        log(f"Found local stock ROM: {local_rom}")
+        patch_init_boot(local_rom, boot_img, REPO_ROOT, partition=partition)
+        ok(T("patched_boot", path=boot_img))
+        return boot_img
+
+    # 2. Try pulling directly from device if ADB has root or custom recovery
+    if adb_available(adb_bin):
+        try:
+            stock_out = boot_dir / f"stock_{partition}.img"
+            pull_boot_from_device(adb_bin, stock_out, partition=partition)
+            patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
+            ok(T("patched_boot", path=boot_img))
+            return boot_img
+        except RuntimeError:
+            pass
+
+    # 3. Download official Fastboot ROM from Xiaomi CDN and patch on client PC
+    rom_ver = dev_meta.get("rom_version", "")
+    rom_file = dev_meta.get("rom_filename", "")
+    if rom_ver and rom_file:
+        tgz_path = download_stock_rom(REPO_ROOT, rom_ver, rom_file)
+        patch_init_boot(tgz_path, boot_img, REPO_ROOT, partition=partition)
+        ok(T("patched_boot", path=boot_img))
+        return boot_img
+
+    die(
+        f"Patched boot image not found: {boot_img}\n"
+        f"Pass your stock {partition}.img or Fastboot ROM .tgz:\n"
+        f"  --profile {profile['id']} --device {codename} --patch-boot <path>"
+    )
+    return boot_img
+
+
+def cmd_flash(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin: str, *, dry_run: bool = False) -> None:
     if not fastboot_available(fastboot_bin):
         die("Device must be in Fastboot mode to flash boot/init_boot.")
 
@@ -109,20 +171,13 @@ def cmd_flash(profile: dict[str, Any], codename: str, fastboot_bin: str, *, dry_
     if not dev_meta:
         die(
             f"No boot entry found for '{actual_codename}' under profiles/{profile['id']}/boots/. "
-            f"Create profiles/{profile['id']}/boots/{actual_codename}/device.json and patch its boot image first."
+            f"Create profiles/{profile['id']}/boots/{actual_codename}/device.json first."
         )
 
     slot = fb_info.get("slot") or "a"
     partition = dev_meta.get("flash_partition", "init_boot")
     target_part = f"{partition}_{slot}" if slot in ("a", "b") else partition
-    boot_img = Path(dev_meta["_dir"]) / dev_meta.get("patched_image", "init_boot.img")
-
-    if not boot_img.is_file():
-        die(
-            f"Patched boot image not found: {boot_img}\n"
-            f"Download the release archive for {actual_codename} or patch your stock image with:\n"
-            f"  --profile {profile['id']} --device {actual_codename} --patch-boot <path/to/stock_{partition}.img>"
-        )
+    boot_img = ensure_patched_boot(profile, actual_codename, adb_bin, dry_run=dry_run)
 
     ok(f"Device verified: {actual_codename} ({dev_meta['model']}, unlocked={fb_info['unlocked']}, slot={slot})")
     log(f"Flashing {boot_img} -> {target_part}")
@@ -540,19 +595,18 @@ def main() -> int:
         log(f"Pulling stock {partition} from '{codename}'...")
         pull_boot_from_device(adb_bin, stock_out, partition=partition)
         ok(f"Pulled stock image: {stock_out}")
-        patch_init_boot(stock_out, patched_out, ksud, REPO_ROOT, partition=partition)
+        patch_init_boot(stock_out, patched_out, REPO_ROOT, partition=partition)
         ok(f"Patched boot image ready: {patched_out}")
         return 0
 
     if args.patch_boot:
         if not codename:
             die("Connect your phone or pass --device <codename> (e.g. --device onyx) to save the patched boot in the right folder.")
-        ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
         dev_meta = find_device_boot(profile, codename)
         partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
         img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
         out_img = Path(profile["_dir"]) / "boots" / codename / img_name
-        patch_init_boot(Path(args.patch_boot), out_img, ksud, REPO_ROOT, partition=partition)
+        patch_init_boot(Path(args.patch_boot), out_img, REPO_ROOT, partition=partition)
         ok(f"Patched boot image saved to: {out_img}")
         return 0
 
@@ -561,7 +615,7 @@ def main() -> int:
         return 0
 
     if args.flash:
-        cmd_flash(profile, codename, fastboot_bin, dry_run=args.dry_run)
+        cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
         return 0
 
     if args.debloat or args.debloat_restore:
@@ -586,23 +640,12 @@ def main() -> int:
 
     if args.auto:
         if fastboot_available(fastboot_bin):
-            cmd_flash(profile, codename, fastboot_bin, dry_run=args.dry_run)
+            cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
             if not args.dry_run:
                 log(T("wait_adb"))
                 wait_for_adb(adb_bin, timeout_sec=180)
         elif adb_available(adb_bin) and not adb_has_root(adb_bin):
-            # If root is not active yet, try pulling & patching stock boot from device (e.g. in recovery)
-            dev_meta = find_device_boot(profile, codename)
-            partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
-            img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
-            boot_dir = Path(profile["_dir"]) / "boots" / codename
-            patched_out = boot_dir / img_name
-            if not patched_out.is_file() and not args.dry_run:
-                log(T("auto_pull_patch"))
-                stock_out = boot_dir / f"stock_{partition}.img"
-                ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
-                pull_boot_from_device(adb_bin, stock_out, partition=partition)
-                patch_init_boot(stock_out, patched_out, ksud, REPO_ROOT, partition=partition)
+            patched_out = ensure_patched_boot(profile, codename, adb_bin, dry_run=args.dry_run)
             if patched_out.is_file() and not args.dry_run:
                 log(T("auto_reboot_fb"))
                 run_cmd([adb_bin, "reboot", "bootloader"], check=True)
@@ -611,7 +654,7 @@ def main() -> int:
                     if fastboot_available(fastboot_bin):
                         break
                     time.sleep(2)
-                cmd_flash(profile, codename, fastboot_bin, dry_run=args.dry_run)
+                cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
                 log(T("wait_adb"))
                 wait_for_adb(adb_bin, timeout_sec=180)
 

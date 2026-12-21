@@ -1,9 +1,11 @@
 releases/
 *.zip
 *.img
-!profiles/**/boots/**/*.img
 __pycache__/
 *.pyc
 .DS_Store
 userspace/modules/*.zip
 userspace/apps/*.apk
+userspace/ksud*
+tools/magiskboot*
+roms/

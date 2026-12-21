@@ -1,15 +1,83 @@
-"""Cross-platform KernelSU-Next LKM init_boot.img / boot.img puller & patcher."""
+"""Cross-platform KernelSU-Next LKM init_boot.img / boot.img fetcher & patcher on client PC."""
 
 from __future__ import annotations
 
+import json
+import os
+import platform
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.request
+import zipfile
 import zlib
 from pathlib import Path
 
-from adb_fastboot import adb_shell, find_tool, run_cmd
+from adb_fastboot import ToolNotFoundError, adb_shell, find_tool, run_cmd
+
+XIAOMI_CDN_HOSTS = (
+    "https://cdnorg.d.miui.com",
+    "https://bigota.d.miui.com",
+    "https://hugeota.d.miui.com",
+)
+
+
+def ensure_ksud(repo_root: Path) -> Path:
+    """Locate local ksud binary or download latest KernelSU-Next ksud to userspace/."""
+    local = repo_root / "userspace" / "ksud-uapi6-arm64"
+    if local.is_file():
+        return local
+
+    api_url = "https://api.github.com/repos/KernelSU-Next/KernelSU-Next/releases/latest"
+    req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    for asset in data.get("assets", []):
+        name = asset.get("name", "")
+        if "ksud" in name and ("aarch64" in name or "arm64" in name):
+            local.parent.mkdir(parents=True, exist_ok=True)
+            print(f"[*] Downloading {name} from KernelSU-Next...")
+            urllib.request.urlretrieve(asset["browser_download_url"], local)
+            local.chmod(0o755)
+            return local
+    raise FileNotFoundError(f"Could not find or download ksud into {local}")
+
+
+def ensure_magiskboot(repo_root: Path) -> str:
+    """Locate local magiskboot or auto-extract it from topjohnwu/Magisk APK on Linux."""
+    try:
+        return find_tool("magiskboot", repo_root)
+    except ToolNotFoundError:
+        pass
+
+    sys_name = platform.system().lower()
+    mach = platform.machine().lower()
+    if sys_name == "linux":
+        abi = "arm64-v8a" if ("aarch64" in mach or "arm64" in mach) else "x86_64"
+        out_bin = repo_root / "tools" / "magiskboot"
+        api_url = "https://api.github.com/repos/topjohnwu/Magisk/releases/latest"
+        req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        for asset in data.get("assets", []):
+            name = asset.get("name", "")
+            if name.startswith("Magisk-") and name.endswith(".apk"):
+                with tempfile.TemporaryDirectory() as tmp:
+                    apk_path = Path(tmp) / name
+                    print(f"[*] Downloading {name} to extract magiskboot ({abi})...")
+                    urllib.request.urlretrieve(asset["browser_download_url"], apk_path)
+                    with zipfile.ZipFile(apk_path) as zf:
+                        target = f"lib/{abi}/libmagiskboot.so"
+                        if target in zf.namelist():
+                            out_bin.parent.mkdir(parents=True, exist_ok=True)
+                            out_bin.write_bytes(zf.read(target))
+                            out_bin.chmod(0o755)
+                            return str(out_bin)
+
+    raise ToolNotFoundError(
+        f"magiskboot not found in {repo_root / 'tools'}. Place magiskboot (or magiskboot.exe) in tools/ or PATH."
+    )
 
 
 def extract_ksud_lkm_blobs(ksud_bin: Path, out_dir: Path, kmi_hint: str = "6.6.") -> tuple[Path, Path]:
@@ -53,6 +121,61 @@ def extract_ksud_lkm_blobs(ksud_bin: Path, out_dir: Path, kmi_hint: str = "6.6."
     return ksuinit_path, ko_path
 
 
+def find_local_stock_rom(
+    repo_root: Path,
+    codename: str,
+    hos_tag: str,
+    partition: str = "init_boot",
+) -> Path | None:
+    """Search local roms/ and user Downloads folders for a matching Fastboot ROM dir or .tgz."""
+    home = Path.home()
+    search_dirs = [
+        repo_root / "roms",
+        home / "Downloads",
+        home / "Загрузки",
+    ]
+    hos_num = hos_tag.replace("HOS", "")  # e.g. "4"
+    for base in search_dirs:
+        if not base.is_dir():
+            continue
+        for entry in sorted(base.iterdir()):
+            name_low = entry.name.lower()
+            if codename.lower() not in name_low:
+                continue
+            if hos_num and f"os{hos_num}." not in name_low and f"hos{hos_num}" not in name_low:
+                continue
+            if entry.is_dir() and ((entry / "images" / f"{partition}.img").is_file() or (entry / f"{partition}.img").is_file()):
+                return entry
+            if entry.is_file() and (name_low.endswith(".tgz") or name_low.endswith(".tar.gz")):
+                return entry
+    return None
+
+
+def download_stock_rom(repo_root: Path, rom_version: str, rom_filename: str) -> Path:
+    """Download official Fastboot ROM .tgz from Xiaomi CDN into roms/."""
+    roms_dir = repo_root / "roms"
+    roms_dir.mkdir(parents=True, exist_ok=True)
+    out_path = roms_dir / rom_filename
+    if out_path.is_file():
+        return out_path
+
+    for host in XIAOMI_CDN_HOSTS:
+        url = f"{host}/{rom_version}/{rom_filename}"
+        print(f"[*] Downloading stock Fastboot ROM: {url}")
+        try:
+            tmp_path = roms_dir / f"{rom_filename}.part"
+            urllib.request.urlretrieve(url, tmp_path)
+            tmp_path.replace(out_path)
+            return out_path
+        except Exception as exc:
+            print(f"[!] Mirror {host} failed: {exc}")
+
+    raise RuntimeError(
+        f"Failed to download stock ROM {rom_filename} from Xiaomi CDN. "
+        "Download the Fastboot ROM .tgz manually and pass it to --patch-boot <path.tgz>."
+    )
+
+
 def pull_boot_from_device(adb_bin: str, out_img: Path, partition: str = "init_boot") -> Path:
     """Pull stock init_boot (or boot) directly from the connected device (requires root or custom recovery)."""
     uid_out = adb_shell(adb_bin, "id", check=False)
@@ -61,10 +184,7 @@ def pull_boot_from_device(adb_bin: str, out_img: Path, partition: str = "init_bo
         su_uid = adb_shell(adb_bin, "id", su=True, check=False)
         if "uid=0" not in su_uid:
             raise RuntimeError(
-                "Cannot dump partition from stock non-rooted Android.\n"
-                "Options:\n"
-                "  1. Boot temporary custom recovery (e.g. 'fastboot boot twrp.img') and re-run --pull-boot.\n"
-                "  2. Or pass your stock image / Fastboot ROM .tgz to --patch-boot <path>."
+                "Cannot dump partition from stock non-rooted Android without custom recovery."
             )
 
     slot = adb_shell(adb_bin, "getprop ro.boot.slot_suffix", check=False).strip()
@@ -129,23 +249,21 @@ def resolve_stock_image(source_path: Path, partition: str, work_dir: Path) -> Pa
 def patch_init_boot(
     stock_source: Path,
     out_img: Path,
-    ksud_bin: Path,
     repo_root: Path,
     *,
+    ksud_bin: Path | None = None,
     partition: str = "init_boot",
     kmi_hint: str = "6.6.",
 ) -> Path:
     """Patch a stock init_boot.img (or extract from ROM folder/.tgz) with KernelSU-Next ksuinit and kernelsu.ko."""
-    if not ksud_bin.is_file():
-        raise FileNotFoundError(f"ksud binary not found: {ksud_bin}")
-
-    magiskboot = find_tool("magiskboot", repo_root)
+    ksud_path = ksud_bin if (ksud_bin and ksud_bin.is_file()) else ensure_ksud(repo_root)
+    magiskboot = ensure_magiskboot(repo_root)
     out_img.parent.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         stock_img = resolve_stock_image(stock_source, partition, work)
-        ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_bin, work, kmi_hint=kmi_hint)
+        ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=kmi_hint)
         local_stock = work / "stock_init_boot.img"
         shutil.copy2(stock_img, local_stock)
 
