@@ -91,7 +91,7 @@ Boot your phone into Android with **USB Debugging (ADB)** enabled (or custom rec
 | `--userspace` | Push `ksud` and `ksu_susfs` binaries and enable SUSFS autoload |
 | `--modules` | Install Hybrid-Mount, Zygisk-Next, Vector, HMA-OSS, Integrity-Box, Keybox AutoPilot, susfs4ksu, VPN Hide, POCOCNLauncher |
 | `--apps` | Install base minimum companion & Xposed APKs (KSU-Next, HMA-OSS, VPN Hide, HyperIsland, HideMockLocation) |
-| `--settings` | Apply standard HyperOS tweaks (safe volume, no ads, power-button torch, silence Permission Controller nags) |
+| `--settings` | Apply standard HyperOS tweaks (default island wallpaper, safe volume, no ads, power-button torch, silence Permission Controller nags) |
 | `--detectors` | Apply IB flags, PIF profile, HMA RW config, KSU features (`kernel_umount`, `selinux_hide`, `avc_spoof`), and SUSFS rules |
 | `--lang <code >` | Override CLI language (20 languages, auto-detects host OS language with `en` fallback) |
 | `--auto` | Run full automated clean-install pipeline from Fastboot/ADB to detector hardening |

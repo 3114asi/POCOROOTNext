@@ -440,6 +440,27 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             su=True,
         )
 
+    wall_dir = REPO_ROOT / "config" / "wallpaper"
+    home_wp = wall_dir / "home.webp"
+    lock_wp = wall_dir / "lock.webp"
+    info_wp = wall_dir / "wallpaper_info.xml"
+    if home_wp.is_file() and lock_wp.is_file() and info_wp.is_file():
+        run_cmd([adb_bin, "push", str(home_wp), "/data/local/tmp/w1"], check=True)
+        run_cmd([adb_bin, "push", str(lock_wp), "/data/local/tmp/w2"], check=True)
+        run_cmd([adb_bin, "push", str(info_wp), "/data/local/tmp/w.xml"], check=True)
+        adb_shell(
+            adb_bin,
+            "cp /data/local/tmp/w1 /data/system/users/0/wallpaper && "
+            "cp /data/local/tmp/w2 /data/system/users/0/wallpaper_lock && "
+            "cp /data/local/tmp/w.xml /data/system/users/0/wallpaper_info.xml && "
+            "chown system:system /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
+            "chmod 600 /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
+            "restorecon /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
+            "rm -f /data/local/tmp/w1 /data/local/tmp/w2 /data/local/tmp/w.xml",
+            su=True,
+            check=False,
+        )
+
     ok(T("settings_ok"))
 
 
