@@ -328,6 +328,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("ota-heal.sh" in p for p in pushed))
             self.assertTrue(any("zz-blur.sh" in p for p in pushed))
             self.assertTrue(any("zz-ime-nav-bar.sh" in p for p in pushed))
+            self.assertTrue(any("launcher4x6.db" in p for p in pushed))
             self.assertTrue(any("home.webp" in p for p in pushed))
             self.assertTrue(any("wallpaper_info.xml" in p for p in pushed))
             sh_cmds = [c[0][1] for c in m_sh.call_args_list]

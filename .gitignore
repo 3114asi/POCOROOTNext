@@ -1,5 +1,6 @@
 releases/
 *.zip
+*.tgz
 *.img
 __pycache__/
 *.pyc

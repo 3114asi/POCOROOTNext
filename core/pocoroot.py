@@ -745,7 +745,42 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             check=False,
         )
 
-    adb_shell(adb_bin, "am force-stop com.miui.home >/dev/null 2>&1 || true; killall com.android.systemui >/dev/null 2>&1 || true", su=True, check=False)
+    desk_dir = REPO_ROOT / "config" / "desktop"
+    desk_db = desk_dir / "launcher4x6.db"
+    if desk_db.is_file():
+        adb_shell(adb_bin, "am force-stop com.miui.home >/dev/null 2>&1 || true", su=True, check=False)
+        run_cmd([adb_bin, "push", str(desk_db), "/data/local/tmp/desk-new.db"], check=True)
+        adb_shell(
+            adb_bin,
+            "PKG=com.miui.home; D=/data/user_de/0/$PKG; DB=$D/databases/drawer/launcher4x6.db; "
+            "if [ -d \"$D\" ]; then "
+            "mkdir -p \"$D/databases/drawer\"; "
+            "OWN=$(stat -c %u:%g \"$D\"); "
+            "rm -f \"$DB-wal\" \"$DB-shm\" \"$DB-journal\"; "
+            "cp /data/local/tmp/desk-new.db \"$DB\" && chown $OWN \"$DB\" && chmod 660 \"$DB\" && "
+            "restorecon -R \"$D/databases\" >/dev/null 2>&1 || true; "
+            "fi; rm -f /data/local/tmp/desk-new.db",
+            su=True,
+            check=False,
+        )
+        maml_tgz = desk_dir / "maml-res.tgz"
+        if not maml_tgz.is_file():
+            maml_tgz = _download_github_asset("3114asi/POCOROOTNext", ".tgz", desk_dir, hint="maml-res", tag="tools") or maml_tgz
+        if maml_tgz.is_file():
+            run_cmd([adb_bin, "push", str(maml_tgz), "/data/local/tmp/maml-res.tgz"], check=True)
+            adb_shell(
+                adb_bin,
+                "PKG=com.miui.home; D=/data/user_de/0/$PKG; M=$D/files/maml/res; "
+                "if [ -d \"$D\" ]; then "
+                "mkdir -p \"$M\"; OWN=$(stat -c %u:%g \"$D\"); "
+                "tar xzf /data/local/tmp/maml-res.tgz -C \"$M\" && chown -R $OWN \"$M\" && "
+                "restorecon -R \"$M\" >/dev/null 2>&1 || true; "
+                "fi; rm -f /data/local/tmp/maml-res.tgz",
+                su=True,
+                check=False,
+            )
+
+    adb_shell(adb_bin, "am force-stop com.miui.home >/dev/null 2>&1 || true; am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null 2>&1 || true; killall com.android.systemui >/dev/null 2>&1 || true", su=True, check=False)
 
     wall_dir = REPO_ROOT / "config" / "wallpaper"
     home_wp = wall_dir / "home.webp"
