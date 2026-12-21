@@ -25,8 +25,6 @@ from adb_fastboot import (  # noqa: E402
     wait_for_adb,
 )
 from boot_patcher import (  # noqa: E402
-    download_stock_rom,
-    find_local_stock_rom,
     patch_init_boot,
     pull_boot_from_device,
 )
@@ -125,38 +123,18 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
         return boot_img
 
     log(T("auto_pull_patch"))
-    # 1. Try local Fastboot ROM in roms/ or Downloads/Загрузки
-    local_rom = find_local_stock_rom(REPO_ROOT, codename, profile["os"].get("hos_tag", ""), partition=partition)
-    if local_rom is not None:
-        log(f"Found local stock ROM: {local_rom}")
-        patch_init_boot(local_rom, boot_img, REPO_ROOT, partition=partition)
-        ok(T("patched_boot", path=boot_img))
-        return boot_img
-
-    # 2. Try pulling directly from device if ADB has root or custom recovery
+    # Pull stock init_boot/boot directly from the connected phone (ADB with root or custom recovery)
     if adb_available(adb_bin):
-        try:
-            stock_out = boot_dir / f"stock_{partition}.img"
-            pull_boot_from_device(adb_bin, stock_out, partition=partition)
-            patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
-            ok(T("patched_boot", path=boot_img))
-            return boot_img
-        except RuntimeError:
-            pass
-
-    # 3. Download official Fastboot ROM from Xiaomi CDN and patch on client PC
-    rom_ver = dev_meta.get("rom_version", "")
-    rom_file = dev_meta.get("rom_filename", "")
-    if rom_ver and rom_file:
-        tgz_path = download_stock_rom(REPO_ROOT, rom_ver, rom_file)
-        patch_init_boot(tgz_path, boot_img, REPO_ROOT, partition=partition)
+        stock_out = boot_dir / f"stock_{partition}.img"
+        pull_boot_from_device(adb_bin, stock_out, partition=partition)
+        patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
         ok(T("patched_boot", path=boot_img))
         return boot_img
 
     die(
         f"Patched boot image not found: {boot_img}\n"
-        f"Pass your stock {partition}.img or Fastboot ROM .tgz:\n"
-        f"  --profile {profile['id']} --device {codename} --patch-boot <path>"
+        f"Connect the phone in ADB (root or custom recovery like TWRP/OrangeFox) so POCOROOTNext can pull & patch {partition} directly from the phone,\n"
+        f"or pass a stock image manually with: --patch-boot <path>"
     )
     return boot_img
 
