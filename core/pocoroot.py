@@ -755,20 +755,22 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
     for c in cmds:
         adb_shell(adb_bin, c, su=True, check=False)
 
-    # Persist power button & launcher gestures across HyperOS reboots (delayed guard against late boot reset)
+    # Persist power button & launcher gestures across HyperOS reboots (2-pass guard against late boot reset)
     adb_shell(
         adb_bin,
         "mkdir -p /data/adb/boot-completed.d && cat > /data/adb/boot-completed.d/zz-pocoroot-gestures.sh <<'EOF'\n"
         "#!/system/bin/sh\n"
         "(\n"
-        "  sleep 15\n"
-        "  [ \"$(settings get system double_click_power_key)\" = \"turn_on_torch\" ] || settings put system double_click_power_key turn_on_torch\n"
-        "  [ \"$(settings get system support_double_press_mode)\" = \"1\" ] || settings put system support_double_press_mode 1\n"
-        "  [ \"$(settings get system long_press_power_key)\" = \"none\" ] || settings put system long_press_power_key none\n"
-        "  [ \"$(settings get global power_button_long_press)\" = \"1\" ] || settings put global power_button_long_press 1\n"
-        "  [ \"$(settings get global power_button_very_long_press)\" = \"0\" ] || settings put global power_button_very_long_press 0\n"
-        "  [ \"$(settings get system open_personal_assistant)\" = \"0\" ] || settings put system open_personal_assistant 0\n"
-        "  [ \"$(settings get system com.miui.home.preferences.launcher_pulldown_gesture)\" = \"notification_bar\" ] || settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar\n"
+        "  for delay in 15 30; do\n"
+        "    sleep $delay\n"
+        "    [ \"$(settings get system double_click_power_key)\" = \"turn_on_torch\" ] || settings put system double_click_power_key turn_on_torch\n"
+        "    [ \"$(settings get system support_double_press_mode)\" = \"1\" ] || settings put system support_double_press_mode 1\n"
+        "    [ \"$(settings get system long_press_power_key)\" = \"none\" ] || settings put system long_press_power_key none\n"
+        "    [ \"$(settings get global power_button_long_press)\" = \"1\" ] || settings put global power_button_long_press 1\n"
+        "    [ \"$(settings get global power_button_very_long_press)\" = \"0\" ] || settings put global power_button_very_long_press 0\n"
+        "    [ \"$(settings get system open_personal_assistant)\" = \"0\" ] || settings put system open_personal_assistant 0\n"
+        "    [ \"$(settings get system com.miui.home.preferences.launcher_pulldown_gesture)\" = \"notification_bar\" ] || settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar\n"
+        "  done\n"
         ") >/dev/null 2>&1 &\n"
         "EOF\n"
         "chmod 755 /data/adb/boot-completed.d/zz-pocoroot-gestures.sh && rm -f /data/adb/boot-completed.d/zz-power-button.sh && sync",
@@ -781,7 +783,11 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         run_cmd([adb_bin, "push", str(vol_script), "/data/local/tmp/zz-volume-safety.sh"], check=True)
         adb_shell(
             adb_bin,
-            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-volume-safety.sh /data/adb/service.d/zz-volume-safety.sh && chmod 755 /data/adb/service.d/zz-volume-safety.sh && rm -f /data/local/tmp/zz-volume-safety.sh",
+            "mkdir -p /data/adb/post-fs-data.d /data/adb/service.d && "
+            "cp /data/local/tmp/zz-volume-safety.sh /data/adb/post-fs-data.d/zz-volume-safety.sh && "
+            "cp /data/local/tmp/zz-volume-safety.sh /data/adb/service.d/zz-volume-safety.sh && "
+            "chmod 755 /data/adb/post-fs-data.d/zz-volume-safety.sh /data/adb/service.d/zz-volume-safety.sh && "
+            "sh /data/adb/service.d/zz-volume-safety.sh && rm -f /data/local/tmp/zz-volume-safety.sh",
             su=True,
         )
 

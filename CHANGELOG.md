@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.0.2 (2026-12-21)
+- **High-Volume Warning Bypass & 2-Pass Power Guard:** Added `audio.safemedia.bypass=true` and `audio.safemedia.force=false` via `resetprop` in `config/settings/volume-safety.sh` (installed in both `post-fs-data.d` and `service.d`), and upgraded `zz-pocoroot-gestures.sh` to a 2-pass (`15s` + `45s`) guard so late HyperOS boot initialization never resets `power_button_long_press` to `0`.
 - **Kknd Clean, Control Center & Volume Verification:** Ported `config/settings/zz-kknd-clean.sh` (`ro.system.build.fingerprint` alignment + `ksu_susfs set_uname` in `service.d`), enabled `use_control_panel=1` in `cmd_settings()` and `ota-heal.sh`, and added `audio_safe_volume_state=2` / `bt_on_boot_safety_volume=0` + `755` script verification in `verify_and_heal_settings()`.
 - **Compact Search Bar & USB Stay-Awake:** Fixed compact bottom search pill persistence by setting `system` and `secure` `key_home_screen_search_bar=2` (`launcher_search_icon_status=1`) so `HyperOSLauncher` does not overwrite `home_screen_search_bar_sp_mirror` back to `4` on launch; ported `stay_on_while_plugged_in=2` + `config/settings/zz-usb-stay-awake.sh` (`service.d`) from HOSF7.
 - **Lockscreen Clean Shortcuts:** Removed the right-side camera shortcut (`keyguard_shortcut_right` and `keyguard_shortcut_left` set to `{"isOverlay":false,"isSystemDefault":false}`) in `core/pocoroot.py` (`cmd_settings` + `verify_and_heal_settings`) and `config/settings/ota-heal.sh`.
