@@ -172,6 +172,7 @@ def cmd_flash(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
         return
 
     run_cmd([fastboot_bin, "flash", target_part, str(boot_img)], check=True, capture=False)
+    (Path(boot_img).parent / ".flashed").write_text(f"{target_part}\n", encoding="utf-8")
     ok(f"Flashed {target_part}. Rebooting device...")
     run_cmd([fastboot_bin, "reboot"], check=True, capture=False)
 
@@ -231,6 +232,32 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
             adb_shell(adb_bin, "settings put global personalized_ad_enabled 0", su=True, check=False)
             adb_shell(adb_bin, "settings put global com.miui.home.setting_recommend_app 0", su=True, check=False)
         ok(f"Debloat complete: {removed} packages removed (standard apps preserved).")
+
+
+def ensure_ksu_manager_and_shell_su(adb_bin: str, *, dry_run: bool = False) -> None:
+    """Install KernelSU-Next Manager APK if missing and wait for user to grant Shell root."""
+    if adb_has_root(adb_bin) or dry_run:
+        return
+
+    pkgs = adb_shell(adb_bin, "pm list packages com.rifsxd.ksunext", check=False)
+    if "package:com.rifsxd.ksunext" not in pkgs:
+        apps_dir = REPO_ROOT / "userspace" / "apps"
+        apps_dir.mkdir(parents=True, exist_ok=True)
+        apk = _download_github_asset("KernelSU-Next/KernelSU-Next", ".apk", apps_dir)
+        if apk and apk.is_file():
+            run_cmd([adb_bin, "install", "-r", "--no-incremental", str(apk)], check=True)
+            ok(T("app_installed", pkg="com.rifsxd.ksunext", file=apk.name))
+
+    adb_shell(adb_bin, "monkey -p com.rifsxd.ksunext -c android.intent.category.LAUNCHER 1", check=False)
+    warn(T("grant_shell_su"))
+
+    import time
+    for _ in range(90):
+        if adb_has_root(adb_bin):
+            ok("Shell root (su) granted!")
+            return
+        time.sleep(2)
+    die(T("need_root"))
 
 
 def is_stack_installed(adb_bin: str) -> bool:
@@ -702,19 +729,25 @@ def main() -> int:
                 log(T("wait_adb"))
                 wait_for_adb(adb_bin, timeout_sec=180)
         elif adb_available(adb_bin) and not adb_has_root(adb_bin):
-            patched_out = ensure_patched_boot(profile, codename, adb_bin, dry_run=args.dry_run)
-            if patched_out.is_file() and not args.dry_run:
-                log(T("auto_reboot_fb"))
-                run_cmd([adb_bin, "reboot", "bootloader"], check=True)
-                import time
-                for _ in range(30):
-                    if fastboot_available(fastboot_bin):
-                        break
-                    time.sleep(2)
-                cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
-                log(T("wait_adb"))
-                wait_for_adb(adb_bin, timeout_sec=180)
+            dev_meta = find_device_boot(profile, codename)
+            boot_dir = Path(dev_meta["_dir"]) if dev_meta else (Path(profile["_dir"]) / "boots" / codename)
+            flashed_marker = boot_dir / ".flashed"
+            if not flashed_marker.is_file():
+                patched_out = ensure_patched_boot(profile, codename, adb_bin, dry_run=args.dry_run)
+                if patched_out.is_file() and not args.dry_run:
+                    log(T("auto_reboot_fb"))
+                    run_cmd([adb_bin, "reboot", "bootloader"], check=True)
+                    import time
+                    for _ in range(30):
+                        if fastboot_available(fastboot_bin):
+                            break
+                        time.sleep(2)
+                    cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
+                    log(T("wait_adb"))
+                    wait_for_adb(adb_bin, timeout_sec=180)
+            ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run)
 
+        ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run)
         cmd_install_userspace(profile, codename, adb_bin)
         cmd_debloat(profile, codename, adb_bin, dry_run=args.dry_run)
         cmd_modules(profile, codename, adb_bin, dry_run=args.dry_run)

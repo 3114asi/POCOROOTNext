@@ -9,3 +9,4 @@ userspace/apps/*.apk
 userspace/ksud*
 tools/magiskboot*
 roms/
+.flashed

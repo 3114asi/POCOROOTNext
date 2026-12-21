@@ -46,6 +46,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "need_adb_for_boot": "Patched boot image not found ({path}).\nBoot the phone into Android with USB Debugging (ADB) enabled (or custom recovery ADB) so POCOROOTNext can pull & patch {partition} from the phone,\nor pass a stock image manually: --patch-boot <path>",
         "need_root_or_recovery_for_pull": "Stock non-rooted Android blocks reading the {partition} partition over ADB.\nOptions:\n  1. Boot temporary custom recovery (fastboot boot twrp.img) and re-run ./install.sh\n  2. Or pass a stock image / Fastboot ROM .tgz manually: --patch-boot <path>",
         "already_installed": "Everything is already installed and configured (root, modules, apps, settings, OTA auto-patcher, detectors). No changes needed!",
+        "grant_shell_su": "KernelSU-Next Manager is installed on your phone.\nOpen 'KernelSU Next' -> Superuser -> enable root for 'Shell', and setup will continue automatically...",
     },
     "ru": {
         "using_profile": "Профиль ОС: {profile} ({os_name}) | Кодовое имя устройства: {codename}",
@@ -80,6 +81,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "need_adb_for_boot": "Пропатченный образ не найден ({path}).\nВключите телефон в обычный режим с отладкой по USB (ADB) или в кастомный recovery (ADB), чтобы POCOROOTNext снял и пропатчил {partition} прямо с телефона,\nлибо укажите стоковый образ вручную: --patch-boot <путь>",
         "need_root_or_recovery_for_pull": "На чистом стоковом Android без root/recovery система запрещает чтение раздела {partition} по ADB.\nВарианты:\n  1. Загрузите временный TWRP/OrangeFox (fastboot boot twrp.img) и снова запустите ./install.sh\n  2. Либо укажите стоковый образ или архив прошивки вручную: --patch-boot <путь>",
         "already_installed": "Всё уже успешно установлено и настроено (root, модули, приложения, настройки, OTA-автопатчер, детекторы). Повторная установка не требуется!",
+        "grant_shell_su": "Менеджер KernelSU-Next установлен на телефон.\nОткройте «KernelSU Next» -> Суперпользователь -> включите root для «Shell», и установка продолжится автоматически...",
     },
     "zh-CN": {
         "using_profile": "系统配置: {profile} ({os_name}) | 设备代号: {codename}",
