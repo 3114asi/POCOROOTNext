@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.0.2 (2026-12-21)
+- **HOSF7 IB & Vector Adaptation:** Ported `profiles/HOS4/pif/target.txt`, `config/settings/zz-ib-adapt.sh` (`post-fs-data.d` auto-adapt on IB updates, removes `Box-Brain/zygisk`, restores `target.txt` & `integrity.box.prop`, fixes `MODDIR=` in `tricky.sh`), `config/settings/zz-tsoss.sh` (`setsid` detached TrickyStoreOSS launcher in `boot-completed.d`), Vector `unshare -m` & `tmpfs` daemon patch for Android 16/17, Activity Control background-notification suppression (`battery_tip_constants` + SecurityCenter), and `gms.unstable` force-stop in `cmd_detectors()`.
 - **Integrity-Box v54 Unattended Fix:** Added `_prepare_unattended_ib_zip()` in `core/pocoroot.py` to strip blocking `getevent -ql` volume-key prompts (`manage_safemode`, `manage_adblock`, `manage_bootloop_saver`) and cap `key.sh` at `timeout 20` before pushing `Integrity-Box` to the device, preventing 300s `ksud module install` timeouts on offline or fresh devices.
 - **ADB-First `--auto` Guard:** `--auto` (default `./install.sh` / `install.bat` mode) now requires starting from Android (ADB) with USB Debugging authorized, instead of flashing in Fastboot and hanging when ADB is not yet enabled on a fresh ROM (`--flash` remains available for manual Fastboot flashing).
 - **Power Menu Fix:** Fixed `power_button_long_press` in `core/pocoroot.py`, `zz-pocoroot-gestures.sh`, and `config/settings/ota-heal.sh` from `0` (`LONG_PRESS_POWER_NOTHING`) to `1` (`LONG_PRESS_POWER_GLOBAL_ACTIONS`) so long-pressing the power button reliably opens the power off / reboot menu.

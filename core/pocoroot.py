@@ -558,6 +558,11 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             "  if [ -f \"$KA_SRC\" ] && [ ! -s /data/adb/keybox-autopilot/sources.conf ]; then "
             "    mkdir -p /data/adb/keybox-autopilot; cp -f \"$KA_SRC\" /data/adb/keybox-autopilot/sources.conf; chmod 644 /data/adb/keybox-autopilot/sources.conf; "
             "  fi; "
+            "  VEC=\"$base/zygisk_vector\"; "
+            "  if [ -d \"$VEC\" ]; then "
+            "    [ -f \"$VEC/service.sh\" ] && sed -i 's/unshare --propagation slave -m/unshare -m/' \"$VEC/service.sh\"; "
+            "    [ -f \"$VEC/daemon\" ] && sed -i 's|^mount tmpfs -t tmpfs /data/resource-cache|# HOSF7: tmpfs mount removed|' \"$VEC/daemon\" && chmod 755 \"$VEC/daemon\"; "
+            "  fi; "
             "done",
             su=True,
             check=False,
@@ -720,10 +725,17 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         # Control Center QS tiles
         "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
         "settings put system tile_host_edited_by_user 1",
-        # Suppress PermissionController background location & Safety Center reminders
+        # Suppress PermissionController & Activity Control background-activity reminders
         "cmd device_config override privacy bg_location_check_is_enabled false",
         "cmd device_config override privacy safety_center_notifications_enabled false",
         "am force-stop com.google.android.permissioncontroller",
+        "settings put global battery_tip_constants app_restriction_enabled=false",
+        "am force-stop com.miui.securitycenter >/dev/null 2>&1 || true; "
+        "SC=/data/data/com.miui.securitycenter/shared_prefs/remote_provider_preferences.xml; "
+        "if [ -f \"$SC\" ]; then "
+        "sed -i 's|<boolean name=\"key_battery_abnormal_noti_enable\" value=\"true\" />|<boolean name=\"key_battery_abnormal_noti_enable\" value=\"false\" />|g' \"$SC\"; "
+        "grep -q 'key_battery_abnormal_noti_enable' \"$SC\" || sed -i 's|</map>|    <boolean name=\"key_battery_abnormal_noti_enable\" value=\"false\" /></map>|' \"$SC\"; "
+        "chown system:system \"$SC\" 2>/dev/null || true; chmod 660 \"$SC\" 2>/dev/null || true; fi",
     ]
 
     if dry_run:
@@ -985,25 +997,62 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
 
     adb_shell(
         adb_bin,
-        "mkdir -p /data/adb/Box-Brain/PIF && "
+        "mkdir -p /data/adb/Box-Brain/PIF /data/adb/Box-Brain/TrickyBox /data/adb/pocoroot/ib /data/adb/tricky_store && "
         "for f in skip NoLineageProp spoof-custom-rom-boot enablegms enablevending keep_pif autopilot; do touch /data/adb/Box-Brain/$f; done && "
-        "rm -f /data/adb/Box-Brain/auto-key /data/adb/Box-Brain/hidehook /data/adb/Box-Brain/disablegms /data/adb/Box-Brain/disablevending",
+        "rm -f /data/adb/Box-Brain/auto-key /data/adb/Box-Brain/hidehook /data/adb/Box-Brain/disablegms /data/adb/Box-Brain/disablevending /data/adb/Box-Brain/zygisk /sdcard/zygisk",
         su=True,
         check=False,
     )
+
+    target_file = pdir / "pif" / "target.txt"
+    if target_file.is_file():
+        run_cmd([adb_bin, "push", str(target_file), "/data/local/tmp/ib-target.txt"], check=True)
+        adb_shell(
+            adb_bin,
+            "cp /data/local/tmp/ib-target.txt /data/adb/tricky_store/target.txt && "
+            "cp /data/local/tmp/ib-target.txt /data/adb/pocoroot/ib/target.txt && "
+            "chmod 644 /data/adb/tricky_store/target.txt /data/adb/pocoroot/ib/target.txt && "
+            "rm -f /data/local/tmp/ib-target.txt",
+            su=True,
+            check=False,
+        )
 
     pif_file = pdir / "pif" / "custom.pif.prop"
     if pif_file.is_file():
         run_cmd([adb_bin, "push", str(pif_file), "/data/local/tmp/custom.pif.prop"], check=True)
         adb_shell(
             adb_bin,
+            "cp /data/local/tmp/custom.pif.prop /data/adb/pocoroot/ib/pif.prop && chmod 644 /data/adb/pocoroot/ib/pif.prop; "
             "[ -d /data/adb/modules/integrity-box ] && cp /data/local/tmp/custom.pif.prop /data/adb/modules/integrity-box/integrity.box.prop; "
             "[ -d /data/adb/modules/playintegrityfix ] && cp /data/local/tmp/custom.pif.prop /data/adb/modules/playintegrityfix/custom.pif.prop; "
-            "rm -f /data/local/tmp/custom.pif.prop; am force-stop com.google.android.gms; am force-stop com.android.vending",
+            "rm -f /data/local/tmp/custom.pif.prop",
             su=True,
             check=False,
         )
         ok(T("pif_applied"))
+
+    ib_adapt = REPO_ROOT / "config" / "settings" / "zz-ib-adapt.sh"
+    if ib_adapt.is_file():
+        run_cmd([adb_bin, "push", str(ib_adapt), "/data/local/tmp/zz-ib-adapt.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/post-fs-data.d && cp /data/local/tmp/zz-ib-adapt.sh /data/adb/post-fs-data.d/zz-ib-adapt.sh && "
+            "chmod 755 /data/adb/post-fs-data.d/zz-ib-adapt.sh && sh /data/adb/post-fs-data.d/zz-ib-adapt.sh && rm -f /data/local/tmp/zz-ib-adapt.sh",
+            su=True,
+            check=False,
+        )
+
+    tsoss_script = REPO_ROOT / "config" / "settings" / "zz-tsoss.sh"
+    if tsoss_script.is_file():
+        run_cmd([adb_bin, "push", str(tsoss_script), "/data/local/tmp/zz-tsoss.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/boot-completed.d && cp /data/local/tmp/zz-tsoss.sh /data/adb/boot-completed.d/zz-tsoss.sh && "
+            "chmod 755 /data/adb/boot-completed.d/zz-tsoss.sh && rm -f /data/local/tmp/zz-tsoss.sh && "
+            "(pgrep -f TrickyStoreOSS >/dev/null 2>&1 || sh /data/adb/boot-completed.d/zz-tsoss.sh)",
+            su=True,
+            check=False,
+        )
 
     adb_shell(
         adb_bin,
@@ -1056,7 +1105,10 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
 
     adb_shell(
         adb_bin,
-        "for f in /data/misc/hide_my_applist_*/config.json; do [ -f \"$f\" ] && chown system:system \"$f\" && chmod 666 \"$f\"; done",
+        "for f in /data/misc/hide_my_applist_*/config.json; do [ -f \"$f\" ] && chown system:system \"$f\" && chmod 666 \"$f\"; done; "
+        "am force-stop com.google.android.gms >/dev/null 2>&1 || true; "
+        "am force-stop com.google.android.gms.unstable >/dev/null 2>&1 || true; "
+        "am force-stop com.android.vending >/dev/null 2>&1 || true",
         su=True,
         check=False,
     )

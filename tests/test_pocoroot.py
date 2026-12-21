@@ -361,6 +361,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("auto_add_app_shortcut 0" in s for s in sh_cmds))
             self.assertTrue(any("app_category_enable 0" in s for s in sh_cmds))
             self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
+            self.assertTrue(any("battery_tip_constants app_restriction_enabled=false" in s for s in sh_cmds))
 
     def test_verify_and_heal_settings_fixes_power_button_drift(self) -> None:
         responses = [
@@ -386,9 +387,14 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
              mock.patch.object(pocoroot, "adb_shell") as m_sh:
             pocoroot.cmd_detectors(profile, "onyx", "adb")
             sh_cmds = [c[0][1] for c in m_sh.call_args_list]
+            pushed = [" ".join(c[0][0]) for c in m_run.call_args_list]
             self.assertTrue(any("/data/adb/ksud feature set kernel_umount 1" in s for s in sh_cmds))
-            self.assertTrue(any("kknd-sus_path.txt" in " ".join(c[0][0]) for c in m_run.call_args_list))
+            self.assertTrue(any("kknd-sus_path.txt" in p for p in pushed))
+            self.assertTrue(any("target.txt" in p for p in pushed))
+            self.assertTrue(any("zz-ib-adapt.sh" in p for p in pushed))
+            self.assertTrue(any("zz-tsoss.sh" in p for p in pushed))
             self.assertTrue(any("/data/adb/susfs4ksu/sus_path.txt" in s for s in sh_cmds))
+            self.assertTrue(any("com.google.android.gms.unstable" in s for s in sh_cmds))
 
     def test_auto_requires_adb_and_rejects_fastboot_start(self) -> None:
         profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
