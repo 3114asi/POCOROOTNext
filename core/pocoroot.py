@@ -425,8 +425,24 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
 
         remote_zip = f"/data/local/tmp/{zip_path.name}"
         run_cmd([adb_bin, "push", str(zip_path), remote_zip], check=True)
-        adb_shell(adb_bin, f"/data/adb/ksud module install '{remote_zip}' && rm -f '{remote_zip}'", su=True)
+        res = run_cmd(
+            [adb_bin, "shell", f"su -c '/data/adb/ksud module install \"{remote_zip}\" && rm -f \"{remote_zip}\"'"],
+            check=False,
+        )
+        if res.returncode != 0:
+            adb_shell(adb_bin, f"rm -f '{remote_zip}'", su=True, check=False)
+            if req == "1":
+                die(f"Failed to install required module {mod_id}:\n{res.stdout}\n{res.stderr}")
+            warn(f"Optional module {mod_id} failed to install; skipping.")
+            continue
         ok(f"Installed module {mod_id} ({zip_path.name})")
+
+        # Hybrid-Mount metamodule requires a reboot before KernelSU-Next allows installing other modules
+        if mod_id == "hybrid_mount":
+            log("Hybrid-Mount metamodule installed — rebooting once to activate it...")
+            run_cmd([adb_bin, "reboot"], check=True)
+            wait_for_adb(adb_bin, timeout_sec=180)
+            installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
 
 
 def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
