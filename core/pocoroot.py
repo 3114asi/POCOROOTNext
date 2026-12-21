@@ -199,6 +199,51 @@ def _read_lines(path: Path) -> list[str]:
     return lines
 
 
+_SAFE_PRELOAD_PREFIXES = (
+    "com.android.",
+    "com.miui.",
+    "com.xiaomi.",
+    "com.google.android.",
+    "com.qualcomm.",
+    "com.qti.",
+    "com.mediatek.",
+)
+_SAFE_PRELOAD_EXACT = {
+    "com.duokan.phone.remotecontroller",
+}
+_PRELOAD_INSTALLERS = {"", "null", "com.xiaomi.mipicks", "com.miui.analytics", "preload"}
+
+
+def _find_unknown_preload_bloat(adb_bin: str, keep: set[str], known_targets: set[str]) -> list[str]:
+    """Return 3rd-party ROM preload packages not in whitelist (debloat.keep / apps.manifest / safe prefixes)."""
+    manifest_pkgs = {
+        line.split("|")[0].strip()
+        for line in _read_lines(REPO_ROOT / "config" / "apps.manifest")
+        if line.split("|")[0].strip()
+    }
+    whitelist = keep | manifest_pkgs | _SAFE_PRELOAD_EXACT
+    raw = adb_shell(adb_bin, "pm list packages -i -3 --user 0", check=False) or ""
+    extra: list[str] = []
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line.startswith("package:"):
+            continue
+        parts = line.split()
+        pkg = parts[0].replace("package:", "").strip()
+        if not pkg or pkg in whitelist or pkg in known_targets:
+            continue
+        if any(pkg.startswith(pref) for pref in _SAFE_PRELOAD_PREFIXES):
+            continue
+        installer = ""
+        for token in parts[1:]:
+            if token.startswith("installer="):
+                installer = token.split("=", 1)[1].strip()
+                break
+        if installer in _PRELOAD_INSTALLERS:
+            extra.append(pkg)
+    return extra
+
+
 def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore: bool = False, dry_run: bool = False) -> None:
     verify_adb(adb_bin, profile, expected_codename=codename or None, strict_os=False)
     keep = set(_read_lines(REPO_ROOT / "config" / "debloat.keep"))
@@ -225,9 +270,12 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
         ok(T("debloat_restored"))
         return
 
+    extra_preload = _find_unknown_preload_bloat(adb_bin, keep, set(targets))
+    all_targets = targets + [p for p in extra_preload if p not in targets]
+
     removed = 0
-    for pkg in targets:
-        if pkg in installed:
+    for pkg in all_targets:
+        if pkg in installed or pkg in extra_preload:
             if dry_run:
                 log(f"[DRY-RUN] Would uninstall: {pkg}")
             else:

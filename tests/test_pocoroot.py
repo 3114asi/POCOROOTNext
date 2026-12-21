@@ -270,6 +270,38 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("pm uninstall -k --user 0 com.google.android.dialer" in c[0][1] for c in su_calls))
             self.assertTrue(any("android.app.role.DIALER com.android.contacts" in c[0][1] for c in su_calls))
 
+    def test_cmd_debloat_removes_unknown_preload_but_keeps_play_store_apps(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        all_pkgs = (
+            "package:com.unknown.casino.game\n"
+            "package:com.user.telegram\n"
+            "package:com.miui.notes\n"
+            "package:com.rifsxd.ksunext\n"
+        )
+        third_party = (
+            "package:com.unknown.casino.game  installer=null\n"
+            "package:com.user.telegram  installer=com.android.vending\n"
+            "package:com.miui.notes  installer=null\n"
+            "package:com.rifsxd.ksunext  installer=null\n"
+        )
+
+        def fake_shell(_b: str, cmd: str, **_kw: object) -> str:
+            if "pm list packages -i -3" in cmd:
+                return third_party
+            if "pm list packages --user 0" in cmd:
+                return all_pkgs
+            return "Success"
+
+        with mock.patch.object(pocoroot, "verify_adb"), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "adb_shell", side_effect=fake_shell) as m_sh:
+            pocoroot.cmd_debloat(profile, "onyx", "adb")
+            uninstalled = [c[0][1] for c in m_sh.call_args_list if "pm uninstall" in c[0][1]]
+            self.assertTrue(any("com.unknown.casino.game" in u for u in uninstalled))
+            self.assertFalse(any("com.user.telegram" in u for u in uninstalled))
+            self.assertFalse(any("com.miui.notes" in u for u in uninstalled))
+            self.assertFalse(any("com.rifsxd.ksunext" in u for u in uninstalled))
+
     def test_is_stack_installed_checks_all_layers(self) -> None:
         mods = '[{"id":"hybrid_mount"},{"id":"zygisksu"},{"id":"zygisk_vector"},{"id":"hma_oss_zygisk"},{"id":"integrity-box"},{"id":"susfs4ksu"}]'
         pkgs = "\n".join(
