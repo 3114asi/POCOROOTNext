@@ -33,6 +33,9 @@ from device_guard import (  # noqa: E402
     verify_adb,
     verify_fastboot,
 )
+from i18n import Translator  # noqa: E402
+
+T = Translator()
 
 
 def log(msg: str) -> None:
@@ -472,10 +475,13 @@ def main() -> int:
     parser.add_argument("--apps", action="store_true", help="Install base minimum companion & Xposed APKs.")
     parser.add_argument("--settings", action="store_true", help="Apply standard HyperOS/Android settings.")
     parser.add_argument("--detectors", action="store_true", help="Apply Play Integrity, SUSFS, HMA, and KSU detector hardening.")
+    parser.add_argument("--lang", help="Override interface language (20 languages supported, default: host OS language -> en).")
     parser.add_argument("--auto", action="store_true", help="Run full automated clean-install pipeline.")
     parser.add_argument("--dry-run", action="store_true", help="Show actions without modifying the device.")
 
     args = parser.parse_args()
+    global T
+    T = Translator(args.lang)
 
     if args.list_profiles:
         cmd_list_profiles()
@@ -495,7 +501,7 @@ def main() -> int:
     except DeviceMismatchError as exc:
         die(str(exc), 2)
 
-    log(f"Universal OS profile: {profile['id']} ({profile['os']['name']}) | Device codename: {codename or 'auto'}")
+    log(T("using_profile", profile=profile["id"], os_name=profile["os"]["name"], codename=codename or "auto"))
 
     if args.pull_boot:
         if not adb_available(adb_bin):
@@ -553,15 +559,40 @@ def main() -> int:
         if fastboot_available(fastboot_bin):
             cmd_flash(profile, codename, fastboot_bin, dry_run=args.dry_run)
             if not args.dry_run:
-                log("Waiting for device to boot into Android (ADB)...")
+                log(T("wait_adb"))
                 wait_for_adb(adb_bin, timeout_sec=180)
+        elif adb_available(adb_bin) and not adb_has_root(adb_bin):
+            # If root is not active yet, try pulling & patching stock boot from device (e.g. in recovery)
+            dev_meta = find_device_boot(profile, codename)
+            partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
+            img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
+            boot_dir = Path(profile["_dir"]) / "boots" / codename
+            patched_out = boot_dir / img_name
+            if not patched_out.is_file() and not args.dry_run:
+                log(T("auto_pull_patch"))
+                stock_out = boot_dir / f"stock_{partition}.img"
+                ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
+                pull_boot_from_device(adb_bin, stock_out, partition=partition)
+                patch_init_boot(stock_out, patched_out, ksud, REPO_ROOT, partition=partition)
+            if patched_out.is_file() and not args.dry_run:
+                log(T("auto_reboot_fb"))
+                run_cmd([adb_bin, "reboot", "bootloader"], check=True)
+                import time
+                for _ in range(30):
+                    if fastboot_available(fastboot_bin):
+                        break
+                    time.sleep(2)
+                cmd_flash(profile, codename, fastboot_bin, dry_run=args.dry_run)
+                log(T("wait_adb"))
+                wait_for_adb(adb_bin, timeout_sec=180)
+
         cmd_install_userspace(profile, codename, adb_bin)
         cmd_debloat(profile, codename, adb_bin, dry_run=args.dry_run)
         cmd_modules(profile, codename, adb_bin, dry_run=args.dry_run)
         cmd_xposed_and_apps(profile, codename, adb_bin, dry_run=args.dry_run)
         cmd_settings(profile, codename, adb_bin, dry_run=args.dry_run)
         cmd_detectors(profile, codename, adb_bin, dry_run=args.dry_run)
-        ok("POCOROOTNext automated setup finished! Reboot once to activate all modules.")
+        ok(T("auto_done"))
 
     if not any([
         args.check, args.flash, args.pull_boot, args.patch_boot, args.debloat, args.debloat_restore,
