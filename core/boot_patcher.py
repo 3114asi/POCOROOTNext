@@ -93,7 +93,8 @@ def ensure_ksud(repo_root: Path) -> Path:
                     _atomic_download(asset["browser_download_url"], local, asset.get("size"))
                     local.chmod(0o755)
                     return local
-        except Exception:
+        except Exception as exc:
+            print(f"[!] Warning: {api_url} failed ({exc})")
             continue
     raise FileNotFoundError(f"Could not find or download valid ksud into {local}")
 
@@ -245,7 +246,8 @@ def download_stock_boot_from_release(
         req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
         with urllib.request.urlopen(req, timeout=30) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-    except Exception:
+    except Exception as exc:
+        print(f"[!] Could not query GitHub Release '{tag}': {exc}")
         return None
 
     assets = data.get("assets", [])

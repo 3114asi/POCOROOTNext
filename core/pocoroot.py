@@ -379,6 +379,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
     mod_dir = REPO_ROOT / "userspace" / "modules"
     mod_dir.mkdir(parents=True, exist_ok=True)
     installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
+    missing_required = 0
 
     for line in _read_lines(REPO_ROOT / "config" / "modules.lock"):
         parts = line.split("|")
@@ -415,6 +416,7 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             msg = f"Module {mod_id} ({ver}) archive missing ({src})"
             if req == "1":
                 warn(msg)
+                missing_required += 1
             else:
                 log(f"Skipping optional {msg}")
             continue
@@ -443,6 +445,9 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             run_cmd([adb_bin, "reboot"], check=True)
             wait_for_adb(adb_bin, timeout_sec=180)
             installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
+
+    if missing_required and not dry_run:
+        die(f"Missing {missing_required} required module(s); aborting instead of silently skipping.")
 
 
 def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:
@@ -553,7 +558,7 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "restorecon /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
             "rm -f /data/local/tmp/w1 /data/local/tmp/w2 /data/local/tmp/w.xml",
             su=True,
-            check=False,
+            check=True,
         )
 
     ok(T("settings_ok"))
@@ -627,7 +632,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             "chmod 755 /data/adb/post-fs-data.d/zz-susfs-hide-vector.sh /data/adb/service.d/zz-susfs-hide-vector.sh && "
             "sh /data/adb/service.d/zz-susfs-hide-vector.sh && rm -f /data/local/tmp/zz-susfs-hide-vector.sh",
             su=True,
-            check=False,
+            check=True,
         )
 
     sus_path = pdir / "detectors" / "kknd-sus_path.txt"
@@ -637,7 +642,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             adb_bin,
             "mkdir -p /data/adb/susfs4ksu && cp /data/local/tmp/sus_path.txt /data/adb/susfs4ksu/sus_path.txt && chmod 644 /data/adb/susfs4ksu/sus_path.txt && rm -f /data/local/tmp/sus_path.txt",
             su=True,
-            check=False,
+            check=True,
         )
 
     adb_shell(

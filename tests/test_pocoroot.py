@@ -240,6 +240,60 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
              mock.patch.object(pocoroot, "adb_shell", side_effect=[mods, pkgs, ""]):
             self.assertFalse(pocoroot.is_stack_installed("adb"))
 
+    def test_cmd_modules_reboots_after_hybrid_mount_and_uses_explicit_ksud(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_zip = Path(tmp) / "Hybrid-Mount.zip"
+            with zipfile.ZipFile(fake_zip, "w") as zf:
+                zf.writestr("module.prop", "id=hybrid_mount\n")
+
+            with mock.patch.object(pocoroot, "verify_adb"), \
+                 mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+                 mock.patch.object(pocoroot, "adb_shell", return_value="[]") as m_sh, \
+                 mock.patch.object(pocoroot, "_download_github_asset", return_value=fake_zip), \
+                 mock.patch.object(pocoroot, "run_cmd", return_value=subprocess.CompletedProcess(["adb"], 0)) as m_run, \
+                 mock.patch.object(pocoroot, "wait_for_adb") as m_wait:
+                pocoroot.cmd_modules(profile, "onyx", "adb")
+                m_wait.assert_called_once()
+                cmds = [" ".join(c[0][0]) for c in m_run.call_args_list]
+                self.assertTrue(any("/data/adb/ksud module install" in c for c in cmds))
+                self.assertTrue(any("adb reboot" in c for c in cmds))
+                self.assertTrue(any("/data/adb/ksud module list" in str(c) for c in m_sh.call_args_list))
+
+            with mock.patch.object(pocoroot, "verify_adb"), \
+                 mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+                 mock.patch.object(pocoroot, "adb_shell", return_value="[]"), \
+                 mock.patch.object(pocoroot, "_download_github_asset", return_value=None):
+                with self.assertRaises(SystemExit):
+                    pocoroot.cmd_modules(profile, "onyx", "adb")
+
+    def test_cmd_settings_pushes_wallpaper_and_ota_scripts(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        with mock.patch.object(pocoroot, "verify_adb"), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "run_cmd") as m_run, \
+             mock.patch.object(pocoroot, "adb_shell") as m_sh:
+            pocoroot.cmd_settings(profile, "onyx", "adb")
+            pushed = [c[0][0][2] for c in m_run.call_args_list if len(c[0][0]) >= 3 and c[0][0][1] == "push"]
+            self.assertTrue(any("ota-autopatch.sh" in p for p in pushed))
+            self.assertTrue(any("ota-heal.sh" in p for p in pushed))
+            self.assertTrue(any("home.webp" in p for p in pushed))
+            self.assertTrue(any("wallpaper_info.xml" in p for p in pushed))
+            sh_cmds = [c[0][1] for c in m_sh.call_args_list]
+            self.assertTrue(any("/data/system/users/0/wallpaper" in s for s in sh_cmds))
+
+    def test_cmd_detectors_pushes_pif_ksu_and_susfs(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        with mock.patch.object(pocoroot, "verify_adb"), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "run_cmd") as m_run, \
+             mock.patch.object(pocoroot, "adb_shell") as m_sh:
+            pocoroot.cmd_detectors(profile, "onyx", "adb")
+            sh_cmds = [c[0][1] for c in m_sh.call_args_list]
+            self.assertTrue(any("/data/adb/ksud feature set kernel_umount 1" in s for s in sh_cmds))
+            self.assertTrue(any("kknd-sus_path.txt" in " ".join(c[0][0]) for c in m_run.call_args_list))
+            self.assertTrue(any("/data/adb/susfs4ksu/sus_path.txt" in s for s in sh_cmds))
+
 
 class TestToolsLayer(unittest.TestCase):
     def test_update_stack_never_downgrades(self) -> None:
