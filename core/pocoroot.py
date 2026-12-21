@@ -762,12 +762,13 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "rm -f \"$DB-wal\" \"$DB-shm\" \"$DB-journal\"; "
             "cp /data/local/tmp/desk-new.db \"$DB\" && chown $OWN \"$DB\" && chmod 660 \"$DB\" && "
             "restorecon -R \"$D/databases\" >/dev/null 2>&1 || true; "
-            "SP=$D/shared_prefs/launcher_sharedpreference.xml; "
+            "for f in allapps.xml com.miui.home_preferences.xml launcher_sharedpreference.xml; do "
+            "SP=\"$D/shared_prefs/$f\"; "
             "[ -f \"$SP\" ] || echo '<map></map>' > \"$SP\"; "
             "for k in auto_add_app_shortcut recommend_app_enable app_category_enable key_enable_recommend_apps_view_; do "
             "sed -i \"s|<boolean name=\\\"$k\\\" value=\\\"true\\\"/>|<boolean name=\\\"$k\\\" value=\\\"false\\\"/>|g\" \"$SP\"; "
             "grep -q \"name=\\\"$k\\\"\" \"$SP\" || sed -i \"s|</map>|<boolean name=\\\"$k\\\" value=\\\"false\\\"/></map>|\" \"$SP\"; "
-            "done; chown $OWN \"$SP\" && chmod 660 \"$SP\"; "
+            "done; chown $OWN \"$SP\" && chmod 660 \"$SP\"; done; "
             "fi; rm -f /data/local/tmp/desk-new.db",
             su=True,
             check=False,
