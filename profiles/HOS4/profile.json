@@ -10,6 +10,7 @@
   "root": {
     "framework": "KernelSU-Next",
     "uapi": 6,
-    "susfs": "2.3.0"
+    "susfs": "2.3.0",
+    "version": "v3.4.2"
   }
 }
