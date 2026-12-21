@@ -25,6 +25,7 @@ from adb_fastboot import (  # noqa: E402
     wait_for_adb,
 )
 from boot_patcher import (  # noqa: E402
+    download_stock_boot_from_release,
     patch_init_boot,
     pull_boot_from_device,
 )
@@ -123,18 +124,36 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
         return boot_img
 
     log(T("auto_pull_patch"))
-    # Pull stock init_boot/boot directly from the connected phone (ADB with root or custom recovery)
+    # 1. Try pulling stock init_boot/boot directly from the connected phone (ADB with root or custom recovery)
+    stock_out = boot_dir / f"stock_{partition}.img"
     if adb_available(adb_bin):
-        stock_out = boot_dir / f"stock_{partition}.img"
         try:
             pull_boot_from_device(adb_bin, stock_out, partition=partition)
+            patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
+            ok(T("patched_boot", path=boot_img))
+            return boot_img
         except RuntimeError:
-            die(T("need_root_or_recovery_for_pull", partition=partition))
-        patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
+            pass
+
+    # 2. Download 8 MB stock init_boot.img for this codename/OS from GitHub Release 'boots' and patch on client PC
+    rom_ver = ""
+    if adb_available(adb_bin):
+        rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
+    if not rom_ver:
+        rom_ver = dev_meta.get("rom_version", "")
+
+    downloaded = download_stock_boot_from_release(
+        codename,
+        rom_ver,
+        profile["os"].get("hos_tag", ""),
+        stock_out,
+    )
+    if downloaded and downloaded.is_file():
+        patch_init_boot(downloaded, boot_img, REPO_ROOT, partition=partition)
         ok(T("patched_boot", path=boot_img))
         return boot_img
 
-    die(T("need_adb_for_boot", path=boot_img, partition=partition))
+    die(T("need_root_or_recovery_for_pull", partition=partition))
     return boot_img
 
 

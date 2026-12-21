@@ -176,6 +176,56 @@ def download_stock_rom(repo_root: Path, rom_version: str, rom_filename: str) -> 
     )
 
 
+def download_stock_boot_from_release(
+    codename: str,
+    rom_version: str,
+    hos_tag: str,
+    out_img: Path,
+    *,
+    repo: str = "3114asi/POCOROOTNext",
+    tag: str = "boots",
+) -> Path | None:
+    """Download stock 8 MB init_boot/boot image for codename+ROM from GitHub Releases."""
+    api_url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
+    try:
+        req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return None
+
+    assets = data.get("assets", [])
+    c_low = codename.lower()
+    r_low = rom_version.lower()
+    h_num = hos_tag.replace("HOS", "").lower()
+
+    chosen = None
+    # 1. Exact codename + rom_version match
+    if r_low:
+        for a in assets:
+            name = a.get("name", "").lower()
+            if name.startswith(f"{c_low}-") and r_low in name and name.endswith(".img"):
+                chosen = a
+                break
+    # 2. Fallback: codename + HOS major version (e.g. onyx-os4)
+    if chosen is None and h_num:
+        for a in assets:
+            name = a.get("name", "").lower()
+            if name.startswith(f"{c_low}-os{h_num}") and name.endswith(".img"):
+                chosen = a
+                break
+
+    if chosen is None:
+        return None
+
+    out_img.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_img.with_suffix(".img.part")
+    print(f"[*] Downloading stock boot from GitHub Release ({chosen['name']})...")
+    urllib.request.urlretrieve(chosen["browser_download_url"], tmp_path)
+    tmp_path.replace(out_img)
+    return out_img
+
+
 def pull_boot_from_device(adb_bin: str, out_img: Path, partition: str = "init_boot") -> Path:
     """Pull stock init_boot (or boot) directly from the connected device (requires root or custom recovery)."""
     uid_out = adb_shell(adb_bin, "id", check=False)
