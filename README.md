@@ -67,7 +67,7 @@ cd POCOROOTNext
 ```
 
 ### 2. Run Automated Setup
-Connect your phone via USB (Fastboot mode for flashing, or Android with USB Debugging enabled for setup):
+Boot your phone into Android with **USB Debugging (ADB)** enabled (or custom recovery ADB) and connect it via USB *(use Fastboot if you already have a patched `init_boot.img`)*:
 
 * **Windows:**
   ```bat

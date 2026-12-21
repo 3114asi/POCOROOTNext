@@ -131,11 +131,7 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
         ok(T("patched_boot", path=boot_img))
         return boot_img
 
-    die(
-        f"Patched boot image not found: {boot_img}\n"
-        f"Connect the phone in ADB (root or custom recovery like TWRP/OrangeFox) so POCOROOTNext can pull & patch {partition} directly from the phone,\n"
-        f"or pass a stock image manually with: --patch-boot <path>"
-    )
+    die(T("need_adb_for_boot", path=boot_img, partition=partition))
     return boot_img
 
 

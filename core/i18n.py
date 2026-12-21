@@ -43,6 +43,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "auto_pull_patch": "Boot image not found locally; pulling & patching directly from device...",
         "auto_reboot_fb": "Rebooting to Fastboot to flash patched boot image...",
         "auto_default": "No action flag specified — running full automatic setup (--auto). Use --help to see all flags.",
+        "need_adb_for_boot": "Patched boot image not found ({path}).\nBoot the phone into Android with USB Debugging (ADB) enabled (or custom recovery ADB) so POCOROOTNext can pull & patch {partition} from the phone,\nor pass a stock image manually: --patch-boot <path>",
     },
     "ru": {
         "using_profile": "Профиль ОС: {profile} ({os_name}) | Кодовое имя устройства: {codename}",
@@ -74,6 +75,7 @@ MESSAGES: dict[str, dict[str, str]] = {
         "auto_pull_patch": "Локальный boot-образ не найден — снимаю и патчу прямо с телефона...",
         "auto_reboot_fb": "Перезагружаю телефон в Fastboot для прошивки пропатченного boot...",
         "auto_default": "Флаг действия не указан — запускаю полную автоматическую настройку (--auto). Список флагов: --help.",
+        "need_adb_for_boot": "Пропатченный образ не найден ({path}).\nВключите телефон в обычный режим с отладкой по USB (ADB) или в кастомный recovery (ADB), чтобы POCOROOTNext снял и пропатчил {partition} прямо с телефона,\nлибо укажите стоковый образ вручную: --patch-boot <путь>",
     },
     "zh-CN": {
         "using_profile": "系统配置: {profile} ({os_name}) | 设备代号: {codename}",
