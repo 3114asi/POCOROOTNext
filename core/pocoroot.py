@@ -634,6 +634,9 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put system open_personal_assistant 0",
         "settings put system switch_personal_assistant none",
         "settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar",
+        "settings put system auto_add_app_shortcut 0",
+        "settings put system recommend_app_enable 0",
+        "settings put system app_category_enable 0",
         # Control Center QS tiles
         "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
         "settings put system tile_host_edited_by_user 1",
@@ -754,11 +757,17 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             adb_bin,
             "PKG=com.miui.home; D=/data/user_de/0/$PKG; DB=$D/databases/drawer/launcher4x6.db; "
             "if [ -d \"$D\" ]; then "
-            "mkdir -p \"$D/databases/drawer\"; "
+            "mkdir -p \"$D/databases/drawer\" \"$D/shared_prefs\"; "
             "OWN=$(stat -c %u:%g \"$D\"); "
             "rm -f \"$DB-wal\" \"$DB-shm\" \"$DB-journal\"; "
             "cp /data/local/tmp/desk-new.db \"$DB\" && chown $OWN \"$DB\" && chmod 660 \"$DB\" && "
             "restorecon -R \"$D/databases\" >/dev/null 2>&1 || true; "
+            "SP=$D/shared_prefs/launcher_sharedpreference.xml; "
+            "[ -f \"$SP\" ] || echo '<map></map>' > \"$SP\"; "
+            "for k in auto_add_app_shortcut recommend_app_enable app_category_enable key_enable_recommend_apps_view_; do "
+            "sed -i \"s|<boolean name=\\\"$k\\\" value=\\\"true\\\"/>|<boolean name=\\\"$k\\\" value=\\\"false\\\"/>|g\" \"$SP\"; "
+            "grep -q \"name=\\\"$k\\\"\" \"$SP\" || sed -i \"s|</map>|<boolean name=\\\"$k\\\" value=\\\"false\\\"/></map>|\" \"$SP\"; "
+            "done; chown $OWN \"$SP\" && chmod 660 \"$SP\"; "
             "fi; rm -f /data/local/tmp/desk-new.db",
             su=True,
             check=False,

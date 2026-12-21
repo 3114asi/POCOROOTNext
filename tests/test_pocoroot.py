@@ -338,6 +338,8 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("double_tap_to_wake 1" in s for s in sh_cmds))
             self.assertTrue(any("open_personal_assistant 0" in s for s in sh_cmds))
             self.assertTrue(any("notification_bar" in s for s in sh_cmds))
+            self.assertTrue(any("auto_add_app_shortcut 0" in s for s in sh_cmds))
+            self.assertTrue(any("app_category_enable 0" in s for s in sh_cmds))
             self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
 
     def test_cmd_detectors_pushes_pif_ksu_and_susfs(self) -> None:
