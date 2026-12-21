@@ -1428,7 +1428,12 @@ def main() -> int:
             flashed_marker = boot_dir / ".flashed"
             if flashed_marker.is_file() and not args.dry_run:
                 ksu_pkg = adb_shell(adb_bin, "pm list packages com.rifsxd.ksunext", check=False)
-                if "package:com.rifsxd.ksunext" not in ksu_pkg:
+                cur_rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
+                rom_ver_file = boot_dir / ".rom_version"
+                rom_mismatch = cur_rom_ver and (
+                    not rom_ver_file.is_file() or rom_ver_file.read_text(encoding="utf-8").strip() != cur_rom_ver
+                )
+                if "package:com.rifsxd.ksunext" not in ksu_pkg or rom_mismatch:
                     flashed_marker.unlink(missing_ok=True)
             if not flashed_marker.is_file():
                 patched_out = ensure_patched_boot(profile, codename, adb_bin, dry_run=args.dry_run)
