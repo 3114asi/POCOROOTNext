@@ -1,4 +1,4 @@
-"""Strict device model, bootloader, and HyperOS version verification."""
+"""Strict device model, bootloader, and universal HyperOS profile verification."""
 
 from __future__ import annotations
 
@@ -11,21 +11,31 @@ from adb_fastboot import adb_available, adb_shell, fastboot_available, run_cmd
 
 
 class DeviceMismatchError(RuntimeError):
-    """Raised when the connected phone does not match the selected profile."""
+    """Raised when the connected phone does not match the selected profile or device boot."""
 
 
 def load_profile(profile_dir: Path) -> dict[str, Any]:
-    """Load and validate profile.json from a profile directory."""
+    """Load a universal OS profile (e.g. profiles/HOS4/profile.json) and its device boots."""
     meta_path = profile_dir / "profile.json"
     if not meta_path.is_file():
         raise FileNotFoundError(f"Missing profile metadata: {meta_path}")
     data = json.loads(meta_path.read_text(encoding="utf-8"))
     data["_dir"] = str(profile_dir)
+
+    boots: dict[str, dict[str, Any]] = {}
+    boots_dir = profile_dir / "boots"
+    if boots_dir.is_dir():
+        for entry in sorted(boots_dir.iterdir()):
+            if entry.is_dir() and not entry.name.startswith("_") and (entry / "device.json").is_file():
+                dev_meta = json.loads((entry / "device.json").read_text(encoding="utf-8"))
+                dev_meta["_dir"] = str(entry)
+                boots[dev_meta["codename"].lower()] = dev_meta
+    data["_boots"] = boots
     return data
 
 
 def list_profiles(profiles_root: Path) -> list[dict[str, Any]]:
-    """Return all valid device profiles (excluding _template)."""
+    """Return all valid universal OS profiles (excluding _template)."""
     result: list[dict[str, Any]] = []
     if not profiles_root.is_dir():
         return result
@@ -59,7 +69,7 @@ def get_fastboot_info(fastboot_bin: str) -> dict[str, str]:
     product = _parse_fastboot_var(prod_res.stderr + "\n" + prod_res.stdout, "product")
     unlocked = _parse_fastboot_var(unlock_res.stderr + "\n" + unlock_res.stdout, "unlocked")
     slot = _parse_fastboot_var(slot_res.stderr + "\n" + slot_res.stdout, "current-slot")
-    return {"product": product, "unlocked": unlocked, "slot": slot}
+    return {"product": product.lower(), "unlocked": unlocked, "slot": slot}
 
 
 def get_adb_info(adb_bin: str) -> dict[str, str]:
@@ -81,20 +91,39 @@ def get_adb_info(adb_bin: str) -> dict[str, str]:
     return props
 
 
-def verify_fastboot(fastboot_bin: str, profile: dict[str, Any], *, require_unlocked: bool = True) -> dict[str, str]:
-    """Verify the connected fastboot device matches the profile codename."""
-    info = get_fastboot_info(fastboot_bin)
-    expected = profile["device"]["codename"].lower()
-    aliases = [a.lower() for a in profile["device"].get("aliases", [])]
-    allowed = {expected, *aliases}
+def find_device_boot(profile: dict[str, Any], codename: str) -> dict[str, Any] | None:
+    """Find per-device boot metadata inside profile['boots'] matching codename or alias."""
+    c = codename.lower()
+    for dev_meta in profile.get("_boots", {}).values():
+        allowed = {dev_meta["codename"].lower(), *[a.lower() for a in dev_meta.get("aliases", [])]}
+        if c in allowed:
+            return dev_meta
+    return None
 
-    actual = info["product"].lower()
-    if not actual or actual not in allowed:
-        raise DeviceMismatchError(
-            f"SAFETY ABORT: Connected fastboot device is '{info['product'] or 'unknown'}', "
-            f"but profile '{profile['id']}' requires '{expected}' ({profile['device']['model']}). "
-            "Refusing to flash wrong device!"
-        )
+
+def verify_fastboot(
+    fastboot_bin: str,
+    profile: dict[str, Any],
+    *,
+    expected_codename: str | None = None,
+    require_unlocked: bool = True,
+) -> dict[str, str]:
+    """Verify the connected fastboot device matches the target codename and is unlocked."""
+    info = get_fastboot_info(fastboot_bin)
+    actual = info["product"]
+    if not actual:
+        raise DeviceMismatchError("SAFETY ABORT: Could not read 'fastboot getvar product'.")
+
+    if expected_codename:
+        dev_meta = find_device_boot(profile, expected_codename)
+        allowed = {expected_codename.lower()}
+        if dev_meta:
+            allowed.update(a.lower() for a in dev_meta.get("aliases", []))
+        if actual not in allowed:
+            raise DeviceMismatchError(
+                f"SAFETY ABORT: Connected fastboot device is '{actual}', "
+                f"but expected '{expected_codename}'. Refusing to flash wrong device!"
+            )
 
     if require_unlocked and info["unlocked"].lower() != "yes":
         raise DeviceMismatchError(
@@ -104,27 +133,36 @@ def verify_fastboot(fastboot_bin: str, profile: dict[str, Any], *, require_unloc
     return info
 
 
-def verify_adb(adb_bin: str, profile: dict[str, Any], *, strict_os: bool = True) -> dict[str, str]:
-    """Verify the connected ADB device matches the profile codename and OS branch."""
+def verify_adb(
+    adb_bin: str,
+    profile: dict[str, Any],
+    *,
+    expected_codename: str | None = None,
+    strict_os: bool = True,
+) -> dict[str, str]:
+    """Verify the connected ADB device matches the OS profile (and optional codename)."""
     info = get_adb_info(adb_bin)
-    expected = profile["device"]["codename"].lower()
-    aliases = [a.lower() for a in profile["device"].get("aliases", [])]
-    allowed = {expected, *aliases}
+    if not info["codename"]:
+        raise DeviceMismatchError("SAFETY ABORT: Could not read ro.product.device over ADB.")
 
-    actual_dev = info["codename"]
-    if actual_dev not in allowed:
-        raise DeviceMismatchError(
-            f"SAFETY ABORT: Connected ADB device is '{actual_dev or 'unknown'}' ({info['model']}), "
-            f"but profile '{profile['id']}' requires '{expected}' ({profile['device']['model']})."
-        )
+    if expected_codename:
+        dev_meta = find_device_boot(profile, expected_codename)
+        allowed = {expected_codename.lower()}
+        if dev_meta:
+            allowed.update(a.lower() for a in dev_meta.get("aliases", []))
+        if info["codename"] not in allowed:
+            raise DeviceMismatchError(
+                f"SAFETY ABORT: Connected ADB device is '{info['codename']}' ({info['model']}), "
+                f"but expected '{expected_codename}'."
+            )
 
     if strict_os:
         rom_prefix = profile["os"].get("rom_prefix", "")
         android_ver = str(profile["os"].get("android", ""))
-        if rom_prefix and not info["os_version"].startswith(rom_prefix):
+        if rom_prefix and info["os_version"] and not info["os_version"].startswith(rom_prefix):
             raise DeviceMismatchError(
-                f"SAFETY ABORT: Device OS '{info['os_version']}' does not match profile prefix '{rom_prefix}' "
-                f"for '{profile['id']}'. Use the matching profile to avoid bootloops."
+                f"SAFETY ABORT: Device OS '{info['os_version']}' does not match profile '{profile['id']}' "
+                f"(expected prefix '{rom_prefix}')."
             )
         if android_ver and info["android"] and info["android"] != android_ver:
             raise DeviceMismatchError(
@@ -133,77 +171,63 @@ def verify_adb(adb_bin: str, profile: dict[str, Any], *, strict_os: bool = True)
     return info
 
 
-def _match_codename(profile: dict[str, Any], codename: str) -> bool:
-    c = codename.lower()
-    allowed = {profile["device"]["codename"].lower(), *[a.lower() for a in profile["device"].get("aliases", [])]}
-    return c in allowed
-
-
-def resolve_device_profile(
+def resolve_profile_and_device(
     profiles_root: Path,
     adb_bin: str,
     fastboot_bin: str,
     *,
-    requested: str | None = None,
-) -> dict[str, Any]:
-    """Resolve profile by exact ID, or by internal codename + live HyperOS version from connected device."""
+    requested_profile: str | None = None,
+    requested_device: str | None = None,
+) -> tuple[dict[str, Any], str]:
+    """Resolve universal OS profile (e.g. HOS4) and connected device codename (e.g. onyx)."""
     profiles = list_profiles(profiles_root)
     if not profiles:
-        raise FileNotFoundError(f"No profiles found in {profiles_root}")
+        raise FileNotFoundError(f"No OS profiles found in {profiles_root}")
 
-    if requested:
-        exact = profiles_root / requested
-        if (exact / "profile.json").is_file():
-            return load_profile(exact)
+    detected_codename = ""
+    detected_hos_tag = ""
 
-    # Filter by requested codename (e.g. --profile onyx) or auto-detect from connected phone
     if fastboot_available(fastboot_bin):
         fb = get_fastboot_info(fastboot_bin)
-        prod = fb["product"].lower()
-        if requested and requested.lower() != prod:
-            raise DeviceMismatchError(
-                f"SAFETY ABORT: Requested '{requested}' does not match connected fastboot device '{prod}'."
-            )
-        matches = [p for p in profiles if _match_codename(p, prod)]
-        if len(matches) == 1:
-            return matches[0]
-        if len(matches) > 1:
-            ids = ", ".join(m["id"] for m in matches)
-            raise DeviceMismatchError(
-                f"Multiple HOS profiles exist for '{prod}' ({ids}). In Fastboot, specify --profile <ID>."
-            )
-        raise DeviceMismatchError(f"No profile found for fastboot device '{prod}'.")
-
-    if adb_available(adb_bin):
+        detected_codename = fb["product"]
+    elif adb_available(adb_bin):
         adb_info = get_adb_info(adb_bin)
-        dev = adb_info["codename"]
-        hos_tag = adb_info["hos_tag"]
-        if requested and not any(_match_codename(p, requested) for p in profiles if _match_codename(p, dev)):
-            if requested.lower() != dev:
-                raise DeviceMismatchError(
-                    f"SAFETY ABORT: Requested '{requested}' does not match connected ADB device '{dev}'."
-                )
+        detected_codename = adb_info["codename"]
+        detected_hos_tag = adb_info["hos_tag"]
 
-        # Match codename + dynamically pulled HyperOS version (e.g. onyx + HOS4 -> onyx_HOS4)
-        matches = [
-            p for p in profiles
-            if _match_codename(p, dev)
-            and (
-                not hos_tag
-                or p["os"].get("hos_tag", "").upper() == hos_tag.upper()
-                or p["os"].get("rom_prefix", "") and adb_info["os_version"].startswith(p["os"]["rom_prefix"])
-            )
-        ]
-        if len(matches) == 1:
-            return matches[0]
-        if len(matches) > 1:
-            ids = ", ".join(m["id"] for m in matches)
-            raise DeviceMismatchError(f"Multiple profiles match '{dev}' ({hos_tag}): {ids}. Specify --profile <ID>.")
+    codename = (requested_device or detected_codename).lower()
+    if requested_device and detected_codename and requested_device.lower() != detected_codename:
         raise DeviceMismatchError(
-            f"No profile matched connected device '{dev}' (HyperOS='{adb_info['os_version']}', tag='{hos_tag or 'unknown'}')."
+            f"SAFETY ABORT: Requested device '{requested_device}' does not match connected phone '{detected_codename}'."
         )
 
+    # 1. Explicit profile (e.g. --profile HOS4)
+    if requested_profile:
+        exact = profiles_root / requested_profile
+        if (exact / "profile.json").is_file():
+            return load_profile(exact), codename
+        raise FileNotFoundError(f"OS profile '{requested_profile}' not found in {profiles_root}")
+
+    # 2. Auto-detect universal OS profile from connected phone's HyperOS version (e.g. HOS4)
+    if detected_hos_tag:
+        matches = [p for p in profiles if p["os"].get("hos_tag", "").upper() == detected_hos_tag.upper()]
+        if len(matches) == 1:
+            return matches[0], codename
+
+    # 3. Fallback in Fastboot (where HyperOS version isn't exposed): match profiles that have boots/<codename>
+    if codename:
+        boot_matches = [p for p in profiles if find_device_boot(p, codename) is not None]
+        if len(boot_matches) == 1:
+            return boot_matches[0], codename
+        if len(boot_matches) > 1:
+            ids = ", ".join(m["id"] for m in boot_matches)
+            raise DeviceMismatchError(
+                f"Multiple OS profiles support '{codename}' ({ids}). In Fastboot, pass --profile <HOS_ID> (e.g. --profile HOS4)."
+            )
+
+    if len(profiles) == 1 and codename:
+        return profiles[0], codename
+
     raise RuntimeError(
-        "No device detected in ADB or Fastboot mode. Connect phone via USB (ADB or Fastboot), "
-        "or specify an exact profile ID (e.g. --profile onyx_HOS4)."
+        "Could not auto-detect OS profile. Connect phone via ADB/Fastboot or pass --profile HOS4."
     )

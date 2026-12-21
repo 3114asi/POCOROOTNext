@@ -23,7 +23,7 @@
 
 **POCOROOTNext** превращает всю чистую установку в **одну безопасную автоматическую команду**:
 
-* 🛡️ **Защита от окирпичивания (Model Guard):** Перед прошивкой или изменением системы `device_guard.py` проверяет `fastboot getvar product` и `adb getprop ro.product.device` по выбранному профилю (например, `onyx_HOS4` → `onyx`). Прошить образ от другого телефона **невозможно**.
+* 🛡️ **Защита от окирпичивания (Model Guard):** Перед прошивкой или изменением системы `device_guard.py` проверяет `fastboot getvar product` и `adb getprop ro.product.device` по выбранному профилю (например, `HOS4` → `onyx`). Прошить образ от другого телефона **невозможно**.
 * 💻 **Работает на любой ОС:** Написан на чистом Python 3 (только стандартная библиотека) с готовыми запускаторами `install.bat` (Windows) и `install.sh` (Linux / macOS).
 * 🧹 **Только базовый минимум:** Сохраняет **100% стандартных приложений Xiaomi и Google** (Обновление компонентов, Очистка, Телефон, Сообщения, Галерея, Камера, Play Маркет), удаляя только рекламу, MSA, аналитику и предустановленные игры. Никаких сторонних и личных программ.
 * 🧩 **Полная связка модулей и детекторов:** Устанавливает и настраивает **KernelSU-Next (uapi 6)**, **SUSFS 2.3.0**, **Hybrid-Mount**, **Zygisk-Next**, **Vector**, **HMA-OSS**, **Integrity-Box**, **Keybox AutoPilot**, **VPN Hide** и **POCOCNLauncher**.
@@ -49,7 +49,7 @@
 
 | ID профиля | Модель | Кодовое имя | ОС / Android | Root / KMI | Статус |
 | :--- | :--- | :---: | :--- | :--- | :---: |
-| **`onyx_HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Готово |
+| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Готово |
 | `_template` | *Любой POCO / Xiaomi* | `custom` | HyperOS 3 / 4 | Расширяемый шаблон профиля | 🧩 Шаблон |
 
 > 💡 **Хотите добавить другой телефон?** Скопируйте `profiles/_template/` в `profiles/<МОДЕЛЬ>_HOS<ВЕРСИЯ>/`, укажите `codename` и `rom_prefix` в `profile.json` и положите `init_boot.img` этой модели в папку `boot/`.
@@ -59,7 +59,7 @@
 ## 📥 Быстрый старт (Windows · macOS · Linux)
 
 ### 1. Скачайте и распакуйте архив
-Скачайте архив для вашей модели (например, `POCOROOTNext-onyx_HOS4.zip`) со страницы [**GitHub Releases**](https://github.com/3114asi/POCOROOTNext/releases) и распакуйте его, либо клонируйте репозиторий:
+Скачайте архив для вашей модели (например, `POCOROOTNext-HOS4.zip`) со страницы [**GitHub Releases**](https://github.com/3114asi/POCOROOTNext/releases) и распакуйте его, либо клонируйте репозиторий:
 ```bash
 git clone https://github.com/3114asi/POCOROOTNext.git
 cd POCOROOTNext
@@ -70,18 +70,18 @@ cd POCOROOTNext
 
 * **Windows:**
   ```bat
-  install.bat --profile onyx_HOS4 --auto
+  install.bat --profile HOS4 --auto
   ```
 * **Linux / macOS:**
   ```bash
-  ./install.sh --profile onyx_HOS4 --auto
+  ./install.sh --profile HOS4 --auto
   ```
 
 ### 3. Подробное описание всех команд и флагов
 
 | Флаг / Команда | Что делает |
 | :--- | :--- |
-| `--profile <ID>` | Выбрать профиль устройства вручную (например, `onyx_HOS4`). Если не указывать, скрипт сам определит подключённый телефон. |
+| `--profile <ID>` | Выбрать профиль устройства вручную (например, `HOS4`). Если не указывать, скрипт сам определит подключённый телефон. |
 | `--list-profiles` | Показать таблицу всех доступных профилей устройств и версий ОС. |
 | `--check` | Безопасная проверка (только чтение): сверяет модель, версию HyperOS, наличие root (`ksud`) и версию SUSFS. |
 | `--patch-boot <init_boot.img>` | Патчит стоковый `init_boot.img` под KernelSU-Next LKM (извлекает `ksuinit` и `kernelsu.ko` из `ksud` и перепаковывает через `magiskboot`). |
@@ -123,7 +123,7 @@ cd POCOROOTNext
 <details>
 <summary><b>Как работает защита от прошивки не того телефона?</b></summary>
 
-Перед прошивкой в Fastboot модуль `core/device_guard.py` запрашивает `fastboot getvar product` и `fastboot getvar unlocked`. В режиме ADB проверяются `ro.product.device`, `ro.product.vendor.device` и `ro.mi.os.version.incremental`. Если подключённый смартфон не совпадает с `codename` профиля (например, `onyx` для `onyx_HOS4`), скрипт немедленно останавливается до любых операций записи.
+Перед прошивкой в Fastboot модуль `core/device_guard.py` запрашивает `fastboot getvar product` и `fastboot getvar unlocked`. В режиме ADB проверяются `ro.product.device`, `ro.product.vendor.device` и `ro.mi.os.version.incremental`. Если подключённый смартфон не совпадает с `codename` профиля (например, `onyx` для `HOS4`), скрипт немедленно останавливается до любых операций записи.
 </details>
 
 <details>

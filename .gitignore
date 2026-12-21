@@ -1,7 +1,7 @@
 releases/
 *.zip
 *.img
-!profiles/**/boot/*.img
+!profiles/**/boots/**/*.img
 __pycache__/
 *.pyc
 .DS_Store

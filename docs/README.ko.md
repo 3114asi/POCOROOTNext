@@ -17,12 +17,12 @@
 
 ## 📥 빠른 시작
 
-1. GitHub Releases에서 기기 프로필 압축 파일(예: `POCOROOTNext-onyx_HOS4.zip`)을 다운로드하여 압축을 풉니다.
+1. GitHub Releases에서 기기 프로필 압축 파일(예: `POCOROOTNext-HOS4.zip`)을 다운로드하여 압축을 풉니다.
 2. USB로 휴대폰을 연결합니다 (Fastboot 또는 USB 디버깅).
 3. 실행:
 
-* **Windows:** `install.bat --profile onyx_HOS4 --auto`
-* **Linux / macOS:** `./install.sh --profile onyx_HOS4 --auto`
+* **Windows:** `install.bat --profile HOS4 --auto`
+* **Linux / macOS:** `./install.sh --profile HOS4 --auto`
 
 ---
 
@@ -30,7 +30,7 @@
 
 | Flag / Command | Description |
 | :--- | :--- |
-| `--profile <ID>` | Select device profile manually (e.g. `onyx_HOS4`). Auto-detected if omitted. |
+| `--profile <ID>` | Select device profile manually (e.g. `HOS4`). Auto-detected if omitted. |
 | `--list-profiles` | List all supported device & OS profiles. |
 | `--check` | Read-only check: verifies device model, HyperOS version, `ksud`, and SUSFS. |
 | `--patch-boot <init_boot.img>` | Patch stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`). |

@@ -1,27 +1,15 @@
 {
-  "id": "codename_HOS4",
-  "device": {
-    "codename": "codename",
-    "model": "POCO / Xiaomi Model",
-    "aliases": []
-  },
+  "id": "HOS_VERSION",
   "os": {
-    "name": "HyperOS 4",
-    "hos_tag": "HOS4",
-    "rom_prefix": "OS4.",
-    "rom_tested": "OS4.x.x.x",
+    "name": "HyperOS X",
+    "hos_tag": "HOSX",
+    "rom_prefix": "OSX.",
     "android": "17",
-    "kernel_base": "6.6.xxx",
     "kernel_kmi": "android15-6.6"
   },
   "root": {
     "framework": "KernelSU-Next",
     "uapi": 6,
     "susfs": "2.3.0"
-  },
-  "boot": {
-    "flash_partition": "init_boot",
-    "patched_image": "init_boot-codename_HOS4-ksunext-lkm.img",
-    "stock_image": "init_boot.img"
   }
 }

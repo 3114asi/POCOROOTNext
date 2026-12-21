@@ -17,12 +17,12 @@
 
 ## 📥 त्वरित शुरुआत
 
-1. GitHub Releases से अपने डिवाइस का आर्काइव (जैसे `POCOROOTNext-onyx_HOS4.zip`) डाउनलोड करके एक्सट्रैक्ट करें।
+1. GitHub Releases से अपने डिवाइस का आर्काइव (जैसे `POCOROOTNext-HOS4.zip`) डाउनलोड करके एक्सट्रैक्ट करें।
 2. फोन को USB (Fastboot या USB Debugging) से कनेक्ट करें।
 3. चलाएं:
 
-* **Windows:** `install.bat --profile onyx_HOS4 --auto`
-* **Linux / macOS:** `./install.sh --profile onyx_HOS4 --auto`
+* **Windows:** `install.bat --profile HOS4 --auto`
+* **Linux / macOS:** `./install.sh --profile HOS4 --auto`
 
 ---
 
@@ -30,7 +30,7 @@
 
 | Flag / Command | Description |
 | :--- | :--- |
-| `--profile <ID>` | Select device profile manually (e.g. `onyx_HOS4`). Auto-detected if omitted. |
+| `--profile <ID>` | Select device profile manually (e.g. `HOS4`). Auto-detected if omitted. |
 | `--list-profiles` | List all supported device & OS profiles. |
 | `--check` | Read-only check: verifies device model, HyperOS version, `ksud`, and SUSFS. |
 | `--patch-boot <init_boot.img>` | Patch stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`). |

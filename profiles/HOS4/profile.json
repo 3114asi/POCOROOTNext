@@ -1,0 +1,15 @@
+{
+  "id": "HOS4",
+  "os": {
+    "name": "HyperOS 4",
+    "hos_tag": "HOS4",
+    "rom_prefix": "OS4.",
+    "android": "17",
+    "kernel_kmi": "android15-6.6"
+  },
+  "root": {
+    "framework": "KernelSU-Next",
+    "uapi": 6,
+    "susfs": "2.3.0"
+  }
+}

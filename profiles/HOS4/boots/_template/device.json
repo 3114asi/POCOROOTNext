@@ -1,0 +1,7 @@
+{
+  "codename": "codename",
+  "model": "POCO Model",
+  "aliases": [],
+  "flash_partition": "init_boot",
+  "patched_image": "init_boot.img"
+}
