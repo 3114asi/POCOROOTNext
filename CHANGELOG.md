@@ -3,6 +3,7 @@
 ## v1.0.3 (2026-12-22)
 - **Progress Bar & Step Header Contrast Fix:** Replaced `white_bold` (`\033[1;97m`, invisible on light terminal themes) with `bold` (`\033[1m`) in `render_progress()` and `cyan(bold(...))` in `step_header()` (`core/ui.py`), and added a `FORCE_COLOR=1` regression assertion in `tests/test_pocoroot.py`.
 - **Unified Download Progress Bar:** Replaced remaining `urllib.request.urlretrieve` calls in `core/boot_patcher.py` (`ensure_host_ksud`, `ensure_magiskboot` for `Magisk-*.apk`, and `download_stock_rom`) with `_atomic_download()` (`download_with_progress()`), so every download displays the live progress bar, percentage, speed, and ETA.
+- **16-Thread Parallel HTTP Range Downloader:** Upgraded `download_with_progress()` in `core/adb_fastboot.py` to pure-Python stdlib `ThreadPoolExecutor` (16 parallel HTTP `Range` connections for files ≥ 128 KB with automatic retry and seamless single-stream fallback when `Range` is unsupported).
 
 ## v1.0.2 (2026-12-21)
 - **OTA Auto-Patcher & Cache Invalidation Fix:** Replaced HIDL `bootctl` dependency in `config/settings/ota-autopatch.sh` (which failed with `Error getting bootctrl v1.0 module` on HyperOS 4 / AIDL devices) with universal inactive-slot SHA256 change detection + `init.svc.update_engine_lazy != running` + `--allow-shell`; added `org.frknkrc44.hma_oss` & `com.rifsxd.ksunext` to `config/debloat.keep` and `_SAFE_PRELOAD_EXACT`; added `.rom_version` cache check in `ensure_patched_boot()` so an updated ROM always fetches the matching stock `init_boot.img`.

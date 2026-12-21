@@ -43,6 +43,69 @@ class TestAdbFastbootLayer(unittest.TestCase):
              mock.patch("time.sleep"):
             adb_fastboot.wait_for_adb("adb", timeout_sec=10)
 
+    def test_download_with_progress_multithreaded_16_threads(self) -> None:
+        import http.server
+        import threading
+
+        payload = bytes((i % 251 for i in range(1_500_000)))
+        small_payload = b"hello-small-range-file" * 100
+        range_requests: list[str] = []
+        lock = threading.Lock()
+
+        class RangeHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:  # noqa: N802
+                data = small_payload if self.path == "/small" else payload
+                rng = self.headers.get("Range")
+                if rng and rng.startswith("bytes="):
+                    with lock:
+                        range_requests.append(rng)
+                    s_str, e_str = rng[6:].split("-", 1)
+                    s = int(s_str)
+                    e = int(e_str) if e_str else len(data) - 1
+                    chunk = data[s : e + 1]
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {s}-{e}/{len(data)}")
+                    self.send_header("Content-Length", str(len(chunk)))
+                    self.end_headers()
+                    self.wfile.write(chunk)
+                else:
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+
+            def log_message(self, *_args: object) -> None:
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), RangeHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            port = srv.server_address[1]
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp) / "big.bin"
+                adb_fastboot.download_with_progress(
+                    f"http://127.0.0.1:{port}/big",
+                    dest,
+                    expected_size=len(payload),
+                    threads=16,
+                )
+                self.assertEqual(dest.read_bytes(), payload)
+                # 1 probe + 16 worker range requests
+                self.assertGreaterEqual(len(range_requests), 17)
+
+                small_dest = Path(tmp) / "small.bin"
+                adb_fastboot.download_with_progress(
+                    f"http://127.0.0.1:{port}/small",
+                    small_dest,
+                    expected_size=None,
+                    threads=16,
+                )
+                self.assertEqual(small_dest.read_bytes(), small_payload)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
         with mock.patch.object(adb_fastboot, "adb_available", return_value=False), \
              mock.patch("time.sleep"), \
              mock.patch("time.time", side_effect=[0.0, 1.0, 999.0]):

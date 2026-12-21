@@ -7,8 +7,10 @@ import platform
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Sequence
 
@@ -129,6 +131,113 @@ def _fmt_eta(seconds: float) -> str:
     return f"{s}s"
 
 
+def _draw_progress(name: str, downloaded: int, total: int, start: float) -> None:
+    import ui  # noqa: PLC0415
+
+    elapsed = max(0.001, time.monotonic() - start)
+    speed = downloaded / elapsed
+    eta = _fmt_eta((total - downloaded) / speed) if (total > 0 and speed > 0) else "--"
+    line = ui.render_progress(name, downloaded, total, speed, eta, _fmt_size)
+    sys.stdout.write(line)
+    sys.stdout.flush()
+
+
+def _download_single(
+    resp: object,
+    tmp: Path,
+    name: str,
+    total: int,
+    start: float,
+) -> int:
+    downloaded = 0
+    last_draw = 0.0
+    with tmp.open("wb") as fh:
+        while True:
+            chunk = resp.read(65536)  # type: ignore[attr-defined]
+            if not chunk:
+                break
+            fh.write(chunk)
+            downloaded += len(chunk)
+            now = time.monotonic()
+            if now - last_draw >= 0.1 or (total and downloaded >= total):
+                _draw_progress(name, downloaded, total, start)
+                last_draw = now
+    return downloaded
+
+
+def _download_multithreaded(
+    url: str,
+    tmp: Path,
+    name: str,
+    total: int,
+    threads: int,
+    timeout: int,
+    start: float,
+) -> int:
+    workers = min(threads, max(2, total // 65536))
+    chunk_size = (total + workers - 1) // workers
+    ranges = [
+        (i * chunk_size, min(total - 1, (i + 1) * chunk_size - 1))
+        for i in range(workers)
+        if i * chunk_size < total
+    ]
+
+    with tmp.open("wb") as fh:
+        fh.truncate(total)
+
+    write_lock = threading.Lock()
+    progress_lock = threading.Lock()
+    state = {"downloaded": 0, "last_draw": 0.0}
+
+    with tmp.open("r+b") as fh:
+        def _fetch_range(r_start: int, r_end: int) -> None:
+            pos = r_start
+            for attempt in range(3):
+                try:
+                    req = urllib.request.Request(
+                        url,
+                        headers={
+                            "User-Agent": "POCOROOTNext/1.0",
+                            "Range": f"bytes={pos}-{r_end}",
+                        },
+                    )
+                    with urllib.request.urlopen(req, timeout=timeout) as resp:
+                        if getattr(resp, "status", None) not in (200, 206):
+                            raise RuntimeError(f"Unexpected HTTP status {getattr(resp, 'status', None)}")
+                        while pos <= r_end:
+                            data = resp.read(65536)
+                            if not data:
+                                break
+                            # Trim if server returned more than requested (e.g. 200 fallback)
+                            max_len = r_end - pos + 1
+                            if len(data) > max_len:
+                                data = data[:max_len]
+                            with write_lock:
+                                fh.seek(pos)
+                                fh.write(data)
+                            pos += len(data)
+                            with progress_lock:
+                                state["downloaded"] += len(data)
+                                now = time.monotonic()
+                                if now - state["last_draw"] >= 0.1 or state["downloaded"] >= total:
+                                    _draw_progress(name, state["downloaded"], total, start)
+                                    state["last_draw"] = now
+                    if pos > r_end:
+                        return
+                    raise RuntimeError(f"Short range read: stopped at {pos} of {r_end}")
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    time.sleep(0.3 * (attempt + 1))
+
+        with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
+            futures = [pool.submit(_fetch_range, s, e) for s, e in ranges]
+            for fut in futures:
+                fut.result()
+
+    return state["downloaded"]
+
+
 def download_with_progress(
     url: str,
     dest: Path,
@@ -136,39 +245,45 @@ def download_with_progress(
     expected_size: int | None = None,
     label: str | None = None,
     timeout: int = 60,
+    threads: int = 16,
 ) -> Path:
-    """Download URL atomically to .part with a live terminal progress bar, speed, and ETA."""
+    """Download URL atomically to .part using up to 16 HTTP Range threads with live progress."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
     name = label or dest.name
-    req = urllib.request.Request(url, headers={"User-Agent": "POCOROOTNext/1.0"})
+    use_range_probe = threads > 1 and (expected_size is None or expected_size >= 131072)
+    headers = {"User-Agent": "POCOROOTNext/1.0"}
+    if use_range_probe:
+        headers["Range"] = "bytes=0-0"
+    req = urllib.request.Request(url, headers=headers)
 
     try:
+        start = time.monotonic()
         with urllib.request.urlopen(req, timeout=timeout) as resp:
+            status = getattr(resp, "status", None)
+            cr = resp.headers.get("Content-Range", "")
+            cr_total = 0
+            if "/" in cr:
+                tail = cr.rsplit("/", 1)[-1].strip()
+                if tail.isdigit():
+                    cr_total = int(tail)
             hdr_len = resp.headers.get("Content-Length")
-            total = expected_size or (int(hdr_len) if hdr_len and hdr_len.isdigit() else 0)
-            downloaded = 0
-            start = time.monotonic()
-            last_draw = 0.0
+            hdr_total = int(hdr_len) if hdr_len and hdr_len.isdigit() else 0
+            total = expected_size or cr_total or hdr_total
+            final_url = resp.geturl() if hasattr(resp, "geturl") else url
 
-            with tmp.open("wb") as fh:
-                while True:
-                    chunk = resp.read(65536)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    downloaded += len(chunk)
-                    now = time.monotonic()
-                    if now - last_draw >= 0.1 or (total and downloaded >= total):
-                        elapsed = max(0.001, now - start)
-                        speed = downloaded / elapsed
-                        eta = _fmt_eta((total - downloaded) / speed) if (total > 0 and speed > 0) else "--"
-                        import ui  # noqa: PLC0415
+            if use_range_probe and status == 206 and total >= 131072:
+                resp.read()
+                downloaded = _download_multithreaded(final_url, tmp, name, total, threads, timeout, start)
+            elif use_range_probe and status == 206:
+                resp.read()
+                full_req = urllib.request.Request(final_url, headers={"User-Agent": "POCOROOTNext/1.0"})
+                with urllib.request.urlopen(full_req, timeout=timeout) as full_resp:
+                    downloaded = _download_single(full_resp, tmp, name, total, start)
+            else:
+                downloaded = _download_single(resp, tmp, name, total, start)
 
-                        line = ui.render_progress(name, downloaded, total, speed, eta, _fmt_size)
-                        sys.stdout.write(line)
-                        sys.stdout.flush()
-                        last_draw = now
+            _draw_progress(name, downloaded, total, start)
             sys.stdout.write("\n")
             sys.stdout.flush()
 
