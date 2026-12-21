@@ -23,6 +23,21 @@ XIAOMI_CDN_HOSTS = (
 )
 
 
+def _atomic_download(url: str, dest: Path, expected_size: int | None = None) -> Path:
+    """Download URL to a .part temp file, verify size, and atomically rename."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(dest.name + ".part")
+    try:
+        urllib.request.urlretrieve(url, tmp)
+        if expected_size and tmp.stat().st_size != expected_size:
+            raise RuntimeError(f"Incomplete download for {dest.name}: got {tmp.stat().st_size} of {expected_size} bytes")
+        tmp.replace(dest)
+        return dest
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
 def ensure_host_ksud(repo_root: Path) -> Path | None:
     """Locate or download native host ksud binary (Linux/macOS) for official 'ksud boot-patch --allow-shell'."""
     sys_name = platform.system().lower()
@@ -58,9 +73,9 @@ def ensure_host_ksud(repo_root: Path) -> Path | None:
 
 
 def ensure_ksud(repo_root: Path) -> Path:
-    """Locate local ksud-uapi6-arm64 (33455+) or download from POCOROOTNext 'tools' release."""
+    """Locate local ksud-uapi6-arm64 (33455+) or download atomically from POCOROOTNext 'tools' release."""
     local = repo_root / "userspace" / "ksud-uapi6-arm64"
-    if local.is_file():
+    if local.is_file() and local.stat().st_size >= 5_000_000:
         return local
 
     for api_url in (
@@ -74,14 +89,13 @@ def ensure_ksud(repo_root: Path) -> Path:
             for asset in data.get("assets", []):
                 name = asset.get("name", "")
                 if name == "ksud-uapi6-arm64" or ("ksud" in name and ("aarch64" in name or "arm64" in name)):
-                    local.parent.mkdir(parents=True, exist_ok=True)
                     print(f"[*] Downloading {name}...")
-                    urllib.request.urlretrieve(asset["browser_download_url"], local)
+                    _atomic_download(asset["browser_download_url"], local, asset.get("size"))
                     local.chmod(0o755)
                     return local
         except Exception:
             continue
-    raise FileNotFoundError(f"Could not find or download ksud into {local}")
+    raise FileNotFoundError(f"Could not find or download valid ksud into {local}")
 
 
 def ensure_magiskboot(repo_root: Path) -> str:

@@ -320,11 +320,20 @@ def _download_github_asset(repo: str, ext: str, dest_dir: Path, *, hint: str = "
             chosen = (release_pref or pool)[0]
 
         out = dest_dir / chosen["name"]
-        if out.is_file() and out.stat().st_size == chosen.get("size"):
+        expected_size = chosen.get("size")
+        if out.is_file() and (not expected_size or out.stat().st_size == expected_size):
             return out
         log(f"Downloading {repo}: {chosen['name']}")
-        urllib.request.urlretrieve(chosen["browser_download_url"], out)
-        return out
+        tmp_out = out.with_name(out.name + ".part")
+        try:
+            urllib.request.urlretrieve(chosen["browser_download_url"], tmp_out)
+            if expected_size and tmp_out.stat().st_size != expected_size:
+                raise RuntimeError(f"Incomplete download: {tmp_out.stat().st_size} != {expected_size}")
+            tmp_out.replace(out)
+            return out
+        except Exception:
+            tmp_out.unlink(missing_ok=True)
+            raise
     except Exception as exc:
         warn(f"Failed to download from github:{repo}: {exc}")
     return None
