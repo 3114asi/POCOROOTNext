@@ -485,6 +485,32 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
 
     if not dry_run:
         adb_shell(adb_bin, "/data/adb/ksud module risk enable || true", su=True, check=False)
+        # Self-heal KSU module script modes, /data/adb/zygisksu, IB tricky.sh & keybox-autopilot sources.conf
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/zygisksu; "
+            "for base in /data/adb/modules /data/adb/modules_update; do "
+            "  for m in zygisksu zygisk_vector hma_oss_zygisk integrity-box keybox-autopilot susfs4ksu poco_cn_launcher; do "
+            "    [ -d \"$base/$m\" ] && chmod 755 \"$base/$m\"/*.sh 2>/dev/null || true; "
+            "  done; "
+            "done; "
+            "rm -f /data/adb/zygisksu/.injecting /data/adb/zygisksu/.abort_msg /data/adb/modules/zygisksu/disable; "
+            "for base in /data/adb/modules /data/adb/modules_update; do "
+            "  IB_BOOT=\"$base/integrity-box/webroot/common_scripts/boot\"; "
+            "  if [ -d \"$IB_BOOT\" ] && [ ! -x /data/adb/service.d/tricky.sh ]; then "
+            "    mkdir -p /data/adb/service.d; "
+            "    for f in prop.sh lineage.sh hash.sh .box_cleanup.sh tricky.sh; do "
+            "      [ -f \"$IB_BOOT/$f\" ] && cp -f \"$IB_BOOT/$f\" \"/data/adb/service.d/$f\" && chmod 755 \"/data/adb/service.d/$f\"; "
+            "    done; "
+            "  fi; "
+            "  KA_SRC=\"$base/keybox-autopilot/config/sources.conf\"; "
+            "  if [ -f \"$KA_SRC\" ] && [ ! -s /data/adb/keybox-autopilot/sources.conf ]; then "
+            "    mkdir -p /data/adb/keybox-autopilot; cp -f \"$KA_SRC\" /data/adb/keybox-autopilot/sources.conf; chmod 644 /data/adb/keybox-autopilot/sources.conf; "
+            "  fi; "
+            "done",
+            su=True,
+            check=False,
+        )
 
     if missing_required and not dry_run:
         die(T("mod_missing_abort", count=missing_required))
@@ -536,7 +562,8 @@ def cmd_xposed_and_apps(profile: dict[str, Any], codename: str, adb_bin: str, *,
         ok(T("app_installed", pkg=pkg, file=apk_path.name))
 
     if not dry_run and adb_has_root(adb_bin):
-        _configure_hyperisland(adb_bin)
+        if "io.github.hyperisland" in adb_shell(adb_bin, "pm list packages io.github.hyperisland", check=False):
+            _configure_hyperisland(adb_bin)
 
 
 def _grant_ksu_root(adb_bin: str, pkg: str) -> None:
@@ -619,10 +646,12 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         "settings put global bt_on_boot_safety_volume 0",
         "settings put global personalized_ad_enabled 0",
         "settings put global com.miui.home.setting_recommend_app 0",
-        # Power button: double click -> flashlight (turn_on_torch), long press -> power menu
+        # Power button: double click -> flashlight (turn_on_torch), long press -> power menu only
         "settings put system double_click_power_key turn_on_torch",
         "settings put system support_double_press_mode 1",
         "settings put system long_press_power_key none",
+        "settings put global power_button_long_press 0",
+        "settings put global power_button_very_long_press 0",
         # Gestures: double-tap to wake, ambient wake
         "settings put secure double_tap_to_wake 1",
         "settings put secure double_tap_to_sleep 0",
@@ -654,16 +683,21 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
     for c in cmds:
         adb_shell(adb_bin, c, su=True, check=False)
 
-    # Persist power button & launcher gestures across HyperOS reboots
+    # Persist power button & launcher gestures across HyperOS reboots (delayed guard against late boot reset)
     adb_shell(
         adb_bin,
         "mkdir -p /data/adb/boot-completed.d && cat > /data/adb/boot-completed.d/zz-pocoroot-gestures.sh <<'EOF'\n"
         "#!/system/bin/sh\n"
-        "[ \"$(settings get system double_click_power_key)\" = \"turn_on_torch\" ] || settings put system double_click_power_key turn_on_torch\n"
-        "[ \"$(settings get system support_double_press_mode)\" = \"1\" ] || settings put system support_double_press_mode 1\n"
-        "[ \"$(settings get system long_press_power_key)\" = \"none\" ] || settings put system long_press_power_key none\n"
-        "[ \"$(settings get system open_personal_assistant)\" = \"0\" ] || settings put system open_personal_assistant 0\n"
-        "[ \"$(settings get system com.miui.home.preferences.launcher_pulldown_gesture)\" = \"notification_bar\" ] || settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar\n"
+        "(\n"
+        "  sleep 15\n"
+        "  [ \"$(settings get system double_click_power_key)\" = \"turn_on_torch\" ] || settings put system double_click_power_key turn_on_torch\n"
+        "  [ \"$(settings get system support_double_press_mode)\" = \"1\" ] || settings put system support_double_press_mode 1\n"
+        "  [ \"$(settings get system long_press_power_key)\" = \"none\" ] || settings put system long_press_power_key none\n"
+        "  [ \"$(settings get global power_button_long_press)\" = \"0\" ] || settings put global power_button_long_press 0\n"
+        "  [ \"$(settings get global power_button_very_long_press)\" = \"0\" ] || settings put global power_button_very_long_press 0\n"
+        "  [ \"$(settings get system open_personal_assistant)\" = \"0\" ] || settings put system open_personal_assistant 0\n"
+        "  [ \"$(settings get system com.miui.home.preferences.launcher_pulldown_gesture)\" = \"notification_bar\" ] || settings put system com.miui.home.preferences.launcher_pulldown_gesture notification_bar\n"
+        ") >/dev/null 2>&1 &\n"
         "EOF\n"
         "chmod 755 /data/adb/boot-completed.d/zz-pocoroot-gestures.sh && sync",
         su=True,
@@ -769,6 +803,12 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "sed -i \"s|<boolean name=\\\"$k\\\" value=\\\"true\\\"/>|<boolean name=\\\"$k\\\" value=\\\"false\\\"/>|g\" \"$SP\"; "
             "grep -q \"name=\\\"$k\\\"\" \"$SP\" || sed -i \"s|</map>|<boolean name=\\\"$k\\\" value=\\\"false\\\"/></map>|\" \"$SP\"; "
             "done; chown $OWN \"$SP\" && chmod 660 \"$SP\"; done; "
+            "LSP=\"$D/shared_prefs/launcher_sharedpreference.xml\"; "
+            "sed -i 's|<int name=\"home_screen_search_bar_sp_mirror\" value=\"[0-9]*\"/>|<int name=\"home_screen_search_bar_sp_mirror\" value=\"2\"/>|g' \"$LSP\"; "
+            "grep -q 'name=\"home_screen_search_bar_sp_mirror\"' \"$LSP\" || sed -i 's|</map>|<int name=\"home_screen_search_bar_sp_mirror\" value=\"2\"/></map>|' \"$LSP\"; "
+            "sed -i 's|<boolean name=\"launcher_search_icon_status_sp_mirror\" value=\"false\"/>|<boolean name=\"launcher_search_icon_status_sp_mirror\" value=\"true\"/>|g' \"$LSP\"; "
+            "grep -q 'name=\"launcher_search_icon_status_sp_mirror\"' \"$LSP\" || sed -i 's|</map>|<boolean name=\"launcher_search_icon_status_sp_mirror\" value=\"true\"/></map>|' \"$LSP\"; "
+            "chown $OWN \"$LSP\" && chmod 660 \"$LSP\"; "
             "fi; rm -f /data/local/tmp/desk-new.db",
             su=True,
             check=False,
@@ -796,6 +836,7 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
     home_wp = wall_dir / "home.webp"
     lock_wp = wall_dir / "lock.webp"
     info_wp = wall_dir / "wallpaper_info.xml"
+    tm_tgz = wall_dir / "theme_magic.tgz"
     if home_wp.is_file() and lock_wp.is_file() and info_wp.is_file():
         run_cmd([adb_bin, "push", str(home_wp), "/data/local/tmp/w1"], check=True)
         run_cmd([adb_bin, "push", str(lock_wp), "/data/local/tmp/w2"], check=True)
@@ -804,16 +845,35 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             adb_bin,
             "cp /data/local/tmp/w1 /data/system/users/0/wallpaper && "
             "cp /data/local/tmp/w2 /data/system/users/0/wallpaper_lock && "
+            "cp /data/local/tmp/w1 /data/system/users/0/wallpaper_orig && "
+            "cp /data/local/tmp/w2 /data/system/users/0/wallpaper_lock_orig && "
             "cp /data/local/tmp/w.xml /data/system/users/0/wallpaper_info.xml && "
-            "chown system:system /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
+            "chown system:system /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_orig /data/system/users/0/wallpaper_lock_orig /data/system/users/0/wallpaper_info.xml && "
             "chmod 600 /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
-            "restorecon /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
+            "chmod 700 /data/system/users/0/wallpaper_orig /data/system/users/0/wallpaper_lock_orig && "
+            "restorecon /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_orig /data/system/users/0/wallpaper_lock_orig /data/system/users/0/wallpaper_info.xml && "
             "sed -i 's/type=\"default\"/type=\"image\"/g' /data/system/theme_magic/users/0/wallpaper/data/home.xml /data/system/theme_magic/users/0/wallpaper/data/lock.xml 2>/dev/null || true; "
             "killall com.miui.miwallpaper >/dev/null 2>&1 || true; "
             "rm -f /data/system/users/0/blurwallpaper /data/local/tmp/w1 /data/local/tmp/w2 /data/local/tmp/w.xml",
             su=True,
             check=True,
         )
+        if tm_tgz.is_file():
+            run_cmd([adb_bin, "push", str(tm_tgz), "/data/local/tmp/tm.tgz"], check=True)
+            adb_shell(
+                adb_bin,
+                "TM=/data/system/theme_magic/users/0/wallpaper; "
+                "DATA_OWN=$(stat -c %u:%g \"$TM/data\" 2>/dev/null || echo 10226:10226); "
+                "mkdir -p \"$TM/image\" \"$TM/data\"; "
+                "tar xzf /data/local/tmp/tm.tgz -C \"$TM\" --no-same-owner && "
+                "chown system:system \"$TM/crop_subject\" \"$TM/image\"/* 2>/dev/null || true; "
+                "chown $DATA_OWN \"$TM/data\"/* 2>/dev/null || true; "
+                "chmod 777 \"$TM/crop_subject\" \"$TM/image\"/* \"$TM/data\"/* 2>/dev/null || true; "
+                "restorecon -R \"$TM\" >/dev/null 2>&1 || true; "
+                "rm -f /data/local/tmp/tm.tgz",
+                su=True,
+                check=False,
+            )
 
     ok(T("settings_ok"))
 

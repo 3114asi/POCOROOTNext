@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.1 (2026-12-21)
+- **Desktop & Search Bar:** Updated `config/desktop/launcher4x6.db` (`Apps` folder, 2-icon dock: Phone & Messages) and added `config/desktop/search-bar.env` (`home_screen_search_bar_sp_mirror=2` compact search pill); `core/pocoroot.py` applies both automatically.
+- **Lockscreen & Wallpaper Fix:** Added `config/wallpaper/theme_magic.tgz` (`crop_subject`, `image/*`, `data/*`) + `wallpaper_orig`/`wallpaper_lock_orig` restoration in `core/pocoroot.py`, and synced `config/lockscreen/` so `MiuiKeyguardPictorialWallpaper` never renders black (`alpha=0.0`).
+- **Power Button Fix:** Fixed `config/settings/ota-heal.sh` (`double_click_power_key turn_on_torch`, `long_press_power_key none`, `power_button_long_press 0`, `power_button_very_long_press 0`) and added delayed (15s) boot guard in `zz-pocoroot-gestures.sh` so HyperOS 4 does not reset double-press to `torch`.
+- **Module Self-Healing:** `cmd_modules()` now automatically ensures `/data/adb/zygisksu`, sets `755` on module `.sh` scripts, clears stale `.injecting`/`.abort_msg`/`disable`, restores `service.d/tricky.sh` for Integrity-Box, and restores `sources.conf` for Keybox AutoPilot.
+- **Removed Optional Apps:** Removed HyperIsland, VPN Hide (`vpnhide_kmod`), and HideMockLocation from `config/apps.manifest` and `config/modules.lock`.
+
 ## v1.0.0 (2026-12-21)
 - Initial public release of **POCOROOTNext**.
 - Added cross-platform Python 3 orchestrator (`core/pocoroot.py`) with `install.sh` (Linux/macOS) and `install.bat` (Windows), defaulting to `--auto` when invoked without flags.
