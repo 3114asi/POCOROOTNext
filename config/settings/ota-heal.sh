@@ -1,0 +1,38 @@
+#!/system/bin/sh
+# =============================================================================
+# zz-pocoroot-ota-heal.sh — Automatic Post-OTA Settings & Cache Healer
+# =============================================================================
+# Runs in /data/adb/boot-completed.d/ on first boot with a new ROM fingerprint.
+# =============================================================================
+
+STATE_DIR="/data/adb/pocoroot"
+FP_FILE="$STATE_DIR/last_rom_fingerprint"
+LOG="$STATE_DIR/ota-heal.log"
+
+mkdir -p "$STATE_DIR" 2>/dev/null
+CUR_FP="$(getprop ro.build.fingerprint)"
+PREV_FP="$(cat "$FP_FILE" 2>/dev/null || echo "")"
+
+[ "$CUR_FP" = "$PREV_FP" ] && exit 0
+
+echo "[$(date '+%F %T')] Post-OTA heal: '$PREV_FP' -> '$CUR_FP'" >> "$LOG"
+
+# 1. Clear launcher/AOD package_cache to prevent SystemUI/Resources crashes
+rm -rf /data/system/package_cache/*/HyperOSLauncher* /data/system/package_cache/*/MIUIAod* /data/system/package_cache/*/MiuiHome* 2>/dev/null || true
+
+# 2. Re-apply standard HyperOS settings
+settings put global audio_safe_volume_state 2 2>/dev/null || true
+settings put global bt_on_boot_safety_volume 0 2>/dev/null || true
+settings put global personalized_ad_enabled 0 2>/dev/null || true
+settings put global com.miui.home.setting_recommend_app 0 2>/dev/null || true
+settings put system double_click_power_key torch 2>/dev/null || true
+cmd device_config override privacy bg_location_check_is_enabled false 2>/dev/null || true
+cmd device_config override privacy safety_center_notifications_enabled false 2>/dev/null || true
+
+# 3. Restore HMA-OSS config RW permissions & KSU feature persistence
+for f in /data/misc/hide_my_applist_*/config.json; do
+  [ -f "$f" ] && chown system:system "$f" && chmod 666 "$f"
+done
+/data/adb/ksud feature save >/dev/null 2>&1 || true
+
+printf '%s\n' "$CUR_FP" > "$FP_FILE"

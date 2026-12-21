@@ -366,7 +366,25 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             su=True,
         )
 
-    ok("Standard HyperOS & Android settings applied.")
+    ota_patch = REPO_ROOT / "config" / "settings" / "ota-autopatch.sh"
+    if ota_patch.is_file():
+        run_cmd([adb_bin, "push", str(ota_patch), "/data/local/tmp/zz-ota-autopatch.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && rm -f /data/local/tmp/zz-ota-autopatch.sh",
+            su=True,
+        )
+
+    ota_heal = REPO_ROOT / "config" / "settings" / "ota-heal.sh"
+    if ota_heal.is_file():
+        run_cmd([adb_bin, "push", str(ota_heal), "/data/local/tmp/zz-pocoroot-ota-heal.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/boot-completed.d && cp /data/local/tmp/zz-pocoroot-ota-heal.sh /data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh && chmod 755 /data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh && rm -f /data/local/tmp/zz-pocoroot-ota-heal.sh",
+            su=True,
+        )
+
+    ok(T("settings_ok"))
 
 
 def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> None:

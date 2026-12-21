@@ -27,6 +27,7 @@ Setting up a freshly flashed **POCO / Xiaomi HyperOS** smartphone manually takes
 * 💻 **Truly Cross-Platform:** Pure Python 3 standard-library orchestrator (`core/pocoroot.py`) with `install.bat` (Windows) and `install.sh` (Linux / macOS).
 * 🧹 **Base Minimum Only:** Keeps **100% of standard Xiaomi/Google apps** (Updater, Cleaner, Dialer, Messages, Gallery, Camera, Play Store) while removing ads, MSA, analytics, and preloaded games. Zero third-party personal bloat.
 * 🧩 **Full Module & Detector Stack:** Installs and configures **KernelSU-Next (uapi 6)**, **SUSFS 2.3.0**, **Hybrid-Mount**, **Zygisk-Next**, **Vector**, **HMA-OSS**, **Integrity-Box**, **Keybox AutoPilot**, **VPN Hide**, and **POCOCNLauncher**.
+* ⚡ **Instant Zero-Pause OTA Auto-Patcher:** Automatically detects when HyperOS finishes writing an OTA to the inactive A/B slot and patches it with KernelSU-Next **immediately before reboot** (`service.d/zz-ota-autopatch.sh`), plus heals launcher cache and settings on first boot (`boot-completed.d/zz-pocoroot-ota-heal.sh`).
 
 ---
 
