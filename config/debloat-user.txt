@@ -19,14 +19,17 @@ com.mobilelegends.mi
 com.nebula.mahjongtile
 com.nf.snake
 com.ordinaryjoy.woodblast
+com.playspare.supermarket.store.simulator
 com.proxima.dfm
 com.soulcompany.bubbleshooter.relaxing
 com.sukhavati.gotoplaying.bubble.BubbleShooter.mint
+com.tanksblitz
 com.WalkTalk.FlightMaster
 com.yandex.aliceapp
 com.yandex.browser
 com.yandex.preinstallsatellite
 com.yandex.searchapp
+com.zvooq.openplay
 otello.dgis.ru
 ru.cian.main
 ru.dublgis.dgismobile
@@ -35,6 +38,7 @@ ru.kinopoisk
 ru.more.play
 # ru.vk.store — используется как основной магазин (см. config/unified/debloat.keep)
 ru.yandex.androidkeyboard
+ru.yandex.music
 ru.yandex.weatherplugin
 # ru.yandex.yandexmaps — используется пользователем (apps.manifest)
 sg.bigo.live
