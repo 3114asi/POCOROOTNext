@@ -28,6 +28,7 @@ ru.yandex.yandexmaps
 # Штатные Xiaomi Телефон и Сообщения
 com.android.contacts
 com.android.incallui
+com.xiaomi.incallui
 com.android.mms
 # Браузер из дока рабочего стола
 com.android.chrome

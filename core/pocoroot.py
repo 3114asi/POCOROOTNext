@@ -204,19 +204,20 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
     )
     targets = [p for p in pkgs if p not in keep]
 
-    installed_raw = adb_shell(adb_bin, "pm list packages", check=True)
+    installed_raw = adb_shell(adb_bin, "pm list packages --user 0", check=True)
     installed = {line.replace("package:", "").strip() for line in installed_raw.splitlines()}
+    has_root = adb_has_root(adb_bin)
 
     if restore:
         for pkg in targets:
             if pkg not in installed:
                 log(f"Restoring {pkg}...")
                 if not dry_run:
-                    adb_shell(adb_bin, f"pm install-existing --user 0 {pkg}", check=False)
+                    adb_shell(adb_bin, f"pm install-existing --user 0 {pkg}", su=has_root, check=False)
         for req in sorted(keep):
             if req not in installed:
                 if not dry_run:
-                    adb_shell(adb_bin, f"pm install-existing --user 0 {req}", check=False)
+                    adb_shell(adb_bin, f"pm install-existing --user 0 {req}", su=has_root, check=False)
         ok(T("debloat_restored"))
         return
 
@@ -226,18 +227,36 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
             if dry_run:
                 log(f"[DRY-RUN] Would uninstall: {pkg}")
             else:
-                res = run_cmd([adb_bin, "shell", "pm", "uninstall", "-k", "--user", "0", pkg], check=False)
-                if res.returncode == 0:
+                if has_root:
+                    out = adb_shell(adb_bin, f"pm uninstall -k --user 0 {pkg}", su=True, check=False)
+                    success = "Success" in out
+                    if not success:
+                        dis = adb_shell(adb_bin, f"pm disable-user --user 0 {pkg}", su=True, check=False)
+                        success = "disabled" in dis.lower() or "new state" in dis.lower()
+                else:
+                    res = run_cmd([adb_bin, "shell", "pm", "uninstall", "-k", "--user", "0", pkg], check=False)
+                    success = res.returncode == 0 and "Success" in res.stdout
+                if success:
                     removed += 1
-                    print(f"  - {pkg}")
+                    print(f"  {ui.dim('−')}  {pkg}")
 
     if not dry_run:
-        for essential in ("com.xiaomi.discover", "com.miui.cleaner", "com.android.contacts", "com.android.incallui", "com.android.mms"):
+        for essential in ("com.xiaomi.discover", "com.miui.cleaner", "com.android.contacts", "com.android.incallui", "com.xiaomi.incallui", "com.android.mms"):
             if essential not in installed:
-                adb_shell(adb_bin, f"pm install-existing --user 0 {essential}", check=False)
-        if adb_has_root(adb_bin):
-            adb_shell(adb_bin, "settings put global personalized_ad_enabled 0", su=True, check=False)
-            adb_shell(adb_bin, "settings put global com.miui.home.setting_recommend_app 0", su=True, check=False)
+                adb_shell(adb_bin, f"pm install-existing --user 0 {essential}", su=has_root, check=False)
+        if has_root:
+            adb_shell(
+                adb_bin,
+                "pm enable com.android.contacts >/dev/null 2>&1 || true; "
+                "pm enable com.android.incallui >/dev/null 2>&1 || true; "
+                "pm enable com.android.mms >/dev/null 2>&1 || true; "
+                "cmd role add-role-holder android.app.role.DIALER com.android.contacts >/dev/null 2>&1 || true; "
+                "cmd role add-role-holder android.app.role.SMS com.android.mms >/dev/null 2>&1 || true; "
+                "settings put global personalized_ad_enabled 0; "
+                "settings put global com.miui.home.setting_recommend_app 0",
+                su=True,
+                check=False,
+            )
         ok(T("debloat_done", count=removed))
 
 

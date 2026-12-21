@@ -239,9 +239,36 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
         sys_pkgs = set(pocoroot._read_lines(REPO_ROOT / "config" / "debloat-system.txt"))
         usr_pkgs = set(pocoroot._read_lines(REPO_ROOT / "config" / "debloat-user.txt"))
         targets = (sys_pkgs | usr_pkgs) - keep
-        for essential in ("com.xiaomi.discover", "com.miui.cleaner", "com.android.contacts", "com.android.mms", "com.android.vending", "com.google.android.gms"):
+        for essential in (
+            "com.xiaomi.discover",
+            "com.miui.cleaner",
+            "com.android.contacts",
+            "com.android.incallui",
+            "com.xiaomi.incallui",
+            "com.android.mms",
+            "com.android.vending",
+            "com.google.android.gms",
+        ):
             self.assertIn(essential, keep)
             self.assertNotIn(essential, targets)
+        for bloat in (
+            "com.google.android.dialer",
+            "com.google.android.contacts",
+            "com.google.android.apps.messaging",
+            "com.google.android.apps.chromecast.app",
+        ):
+            self.assertIn(bloat, targets)
+
+    def test_cmd_debloat_uses_root_for_system_apps(self) -> None:
+        profile = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS4")
+        installed = "package:com.google.android.dialer\npackage:com.android.contacts\npackage:com.android.mms\n"
+        with mock.patch.object(pocoroot, "verify_adb"), \
+             mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+             mock.patch.object(pocoroot, "adb_shell", side_effect=lambda _b, cmd, **_kw: installed if "pm list packages" in cmd else "Success") as m_sh:
+            pocoroot.cmd_debloat(profile, "onyx", "adb")
+            su_calls = [c for c in m_sh.call_args_list if c.kwargs.get("su") is True]
+            self.assertTrue(any("pm uninstall -k --user 0 com.google.android.dialer" in c[0][1] for c in su_calls))
+            self.assertTrue(any("android.app.role.DIALER com.android.contacts" in c[0][1] for c in su_calls))
 
     def test_is_stack_installed_checks_all_layers(self) -> None:
         mods = '[{"id":"hybrid_mount"},{"id":"zygisksu"},{"id":"zygisk_vector"},{"id":"hma_oss_zygisk"},{"id":"integrity-box"},{"id":"susfs4ksu"}]'
