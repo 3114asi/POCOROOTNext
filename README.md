@@ -13,6 +13,10 @@
 🌐 **Read in your language (20 Languages):**
 **English** · [Русский](docs/README.ru.md) · [简体中文](docs/README.zh-CN.md) · [繁體中文](docs/README.zh-TW.md) · [Español](docs/README.es.md) · [Português](docs/README.pt-BR.md) · [Bahasa Indonesia](docs/README.id.md) · [Türkçe](docs/README.tr.md) · [हिन्दी](docs/README.hi.md) · [العربية](docs/README.ar.md) · [Tiếng Việt](docs/README.vi.md) · [ไทย](docs/README.th.md) · [Deutsch](docs/README.de.md) · [Français](docs/README.fr.md) · [Italiano](docs/README.it.md) · [Polski](docs/README.pl.md) · [Українська](docs/README.uk.md) · [日本語](docs/README.ja.md) · [한국어](docs/README.ko.md) · [فارسی](docs/README.fa.md)
 
+<br/>
+
+<img src="assets/poster.png" alt="POCOROOTNext — One-Click Clean Root, Debloat & Play Integrity Suite" width="640" />
+
 </div>
 
 ---
