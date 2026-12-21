@@ -38,7 +38,8 @@ class TestAdbFastbootLayer(unittest.TestCase):
             self.assertTrue(adb_fastboot.adb_has_root("adb"))
 
     def test_wait_for_adb_retries_and_timeout(self) -> None:
-        with mock.patch.object(adb_fastboot, "adb_available", side_effect=[False, True]), \
+        with mock.patch.object(adb_fastboot, "adb_available", side_effect=[False, True, True]), \
+             mock.patch.object(adb_fastboot, "adb_shell", side_effect=["0", "1"]), \
              mock.patch("time.sleep"):
             adb_fastboot.wait_for_adb("adb", timeout_sec=10)
 
@@ -263,6 +264,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             with mock.patch.object(pocoroot, "verify_adb"), \
                  mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
                  mock.patch.object(pocoroot, "adb_shell", return_value="[]"), \
+                 mock.patch.object(pocoroot, "run_cmd", return_value=subprocess.CompletedProcess(["adb"], 1, stdout="", stderr="err")), \
                  mock.patch.object(pocoroot, "_download_github_asset", return_value=None):
                 with self.assertRaises(SystemExit):
                     pocoroot.cmd_modules(profile, "onyx", "adb")

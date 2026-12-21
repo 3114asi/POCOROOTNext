@@ -101,10 +101,12 @@ def adb_has_root(adb_bin: str) -> bool:
 
 
 def wait_for_adb(adb_bin: str, timeout_sec: int = 180) -> None:
-    """Wait until an ADB device comes online."""
+    """Wait until an ADB device is online AND Android has finished booting (sys.boot_completed=1)."""
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         if adb_available(adb_bin):
-            return
+            completed = adb_shell(adb_bin, "getprop sys.boot_completed", check=False, timeout=10)
+            if completed == "1":
+                return
         time.sleep(2)
-    raise TimeoutError(f"Timed out after {timeout_sec}s waiting for ADB device.")
+    raise TimeoutError(f"Timed out after {timeout_sec}s waiting for Android boot completion over ADB.")
