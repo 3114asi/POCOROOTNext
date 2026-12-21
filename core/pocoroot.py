@@ -410,9 +410,14 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                     continue
             if zip_path is None and not dry_run:
                 hint = ""
+                tag = ""
+                if "@" in repo:
+                    repo, tag = repo.split("@", 1)
                 if mod_id == "vpnhide_kmod":
                     hint = f"kmod-{profile['os'].get('kernel_kmi', 'android15-6.6')}"
-                zip_path = _download_github_asset(repo, ".zip", mod_dir, hint=hint)
+                elif tag == "tools":
+                    hint = mod_id
+                zip_path = _download_github_asset(repo, ".zip", mod_dir, hint=hint, tag=tag)
 
         if zip_path is None:
             if req == "1":

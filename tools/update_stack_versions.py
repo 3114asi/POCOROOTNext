@@ -44,7 +44,7 @@ def update_modules_lock(token: str | None, *, dry_run: bool = False) -> list[str
             continue
 
         parts = stripped.split("|")
-        if len(parts) < 5 or not parts[2].startswith("github:"):
+        if len(parts) < 5 or not parts[2].startswith("github:") or "@" in parts[2]:
             new_lines.append(line)
             continue
 
