@@ -743,6 +743,8 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "chown system:system /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
             "chmod 600 /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
             "restorecon /data/system/users/0/wallpaper /data/system/users/0/wallpaper_lock /data/system/users/0/wallpaper_info.xml && "
+            "sed -i 's/type=\"default\"/type=\"image\"/g' /data/system/theme_magic/users/0/wallpaper/data/home.xml /data/system/theme_magic/users/0/wallpaper/data/lock.xml 2>/dev/null || true; "
+            "killall com.miui.miwallpaper >/dev/null 2>&1 || true; "
             "rm -f /data/system/users/0/blurwallpaper /data/local/tmp/w1 /data/local/tmp/w2 /data/local/tmp/w.xml",
             su=True,
             check=True,

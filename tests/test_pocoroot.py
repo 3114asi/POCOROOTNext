@@ -332,6 +332,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("wallpaper_info.xml" in p for p in pushed))
             sh_cmds = [c[0][1] for c in m_sh.call_args_list]
             self.assertTrue(any("/data/system/users/0/wallpaper" in s for s in sh_cmds))
+            self.assertTrue(any("com.miui.miwallpaper" in s for s in sh_cmds))
             self.assertTrue(any("double_click_power_key turn_on_torch" in s for s in sh_cmds))
             self.assertTrue(any("double_tap_to_wake 1" in s for s in sh_cmds))
             self.assertTrue(any("sysui_qs_tiles" in s for s in sh_cmds))
