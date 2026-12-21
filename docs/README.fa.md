@@ -9,7 +9,7 @@
 [![Root](https://img.shields.io/badge/KernelSU--Next-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Donate](https://img.shields.io/badge/Support-Donate-ff69b4?style=for-the-badge)](../DONATE.md)
 
-[← English Documentation](../README.md)
+[← English Documentation](../README.md) · [Русский](README.ru.md)
 
 </div>
 
@@ -23,6 +23,26 @@
 
 * **Windows:** `install.bat --profile POCOF7_HOS4 --auto`
 * **Linux / macOS:** `./install.sh --profile POCOF7_HOS4 --auto`
+
+---
+
+## ⚙️ دستورات و فلگ‌ها
+
+| Flag / Command | Description |
+| :--- | :--- |
+| `--profile <ID>` | Select device profile manually (e.g. `POCOF7_HOS4`). Auto-detected if omitted. |
+| `--list-profiles` | List all supported device & OS profiles. |
+| `--check` | Read-only check: verifies device model, HyperOS version, `ksud`, and SUSFS. |
+| `--patch-boot <init_boot.img>` | Patch stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`). |
+| `--flash` | Verify device codename & unlock state in Fastboot and flash `init_boot` to active slot. |
+| `--debloat` / `--debloat-restore` | Remove ads/MSA/bloatware while keeping standard apps (or restore all removed apps). |
+| `--userspace` | Install `ksud` and `ksu_susfs` binaries and enable SUSFS autoload. |
+| `--modules` | Install Hybrid-Mount, Zygisk-Next, Vector, HMA-OSS, Integrity-Box, Keybox AutoPilot, susfs4ksu, VPN Hide, POCOCNLauncher. |
+| `--apps` | Install base minimum companion & Xposed APKs (KSU-Next, HMA-OSS, VPN Hide, HyperIsland, HideMockLocation). |
+| `--settings` | Apply standard HyperOS tweaks (safe volume, no ads, power-button torch, silence Permission Controller nags). |
+| `--detectors` | Apply IB flags, PIF profile, HMA RW config, KSU features (`kernel_umount`, `selinux_hide`, `avc_spoof`), and SUSFS rules. |
+| `--auto` | Full automated clean-install pipeline from Fastboot/ADB to detector hardening. |
+| `--dry-run` | Preview all actions without modifying the connected device. |
 
 ---
 

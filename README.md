@@ -77,17 +77,22 @@ Connect your phone via USB (Fastboot mode for flashing, or Android with USB Debu
   ./install.sh --profile POCOF7_HOS4 --auto
   ```
 
-### 3. Useful Individual Commands
-| Command | What it does |
+### 3. Useful Individual Commands & Flags
+| Flag / Command | What it does |
 | :--- | :--- |
+| `--profile <ID>` | Select device profile manually (e.g. `POCOF7_HOS4`). Auto-detected if omitted. |
 | `--list-profiles` | List all supported device & OS profiles |
-| `--check` | Safely verify connected phone model, OS, root, and SUSFS (read-only) |
+| `--check` | Safely verify connected phone model, OS, root (`ksud`), and SUSFS (read-only) |
 | `--patch-boot <init_boot.img>` | Patch a stock `init_boot.img` with KernelSU-Next LKM (`ksuinit` + `kernelsu.ko`) |
-| `--flash` | Verify device codename in Fastboot and flash `init_boot` to active slot |
-| `--debloat` / `--debloat-restore` | Remove ads/bloatware (or restore all removed system apps) |
-| `--modules` | Install KSU-Next, SUSFS, Hybrid-Mount, Zygisk-Next, Vector, HMA-OSS, Integrity-Box |
-| `--settings` | Apply standard HyperOS tweaks (safe volume, no ads, power-button torch, silence nags) |
-| `--detectors` | Apply PIF, IB flags, HMA scope, KSU features (`selinux_hide`, `avc_spoof`), SUSFS rules |
+| `--flash` | Verify device codename & unlock state in Fastboot, detect active slot, and flash `init_boot` |
+| `--debloat` / `--debloat-restore` | Remove ads/MSA/bloatware while keeping standard apps (or restore all removed apps) |
+| `--userspace` | Push `ksud` and `ksu_susfs` binaries and enable SUSFS autoload |
+| `--modules` | Install Hybrid-Mount, Zygisk-Next, Vector, HMA-OSS, Integrity-Box, Keybox AutoPilot, susfs4ksu, VPN Hide, POCOCNLauncher |
+| `--apps` | Install base minimum companion & Xposed APKs (KSU-Next, HMA-OSS, VPN Hide, HyperIsland, HideMockLocation) |
+| `--settings` | Apply standard HyperOS tweaks (safe volume, no ads, power-button torch, silence Permission Controller nags) |
+| `--detectors` | Apply IB flags, PIF profile, HMA RW config, KSU features (`kernel_umount`, `selinux_hide`, `avc_spoof`), and SUSFS rules |
+| `--auto` | Run full automated clean-install pipeline from Fastboot/ADB to detector hardening |
+| `--dry-run` | Preview all actions without modifying the connected device |
 
 ---
 
