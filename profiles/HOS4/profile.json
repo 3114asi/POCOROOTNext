@@ -11,6 +11,7 @@
     "framework": "KernelSU-Next",
     "uapi": 6,
     "susfs": "2.3.0",
-    "version": "v3.4.2"
+    "version": "v3.4.2",
+    "version_code": 33455
   }
 }

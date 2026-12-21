@@ -583,6 +583,44 @@ class TestUiLayer(unittest.TestCase):
         self.assertIn("50.0%", colored_bar)
         self.assertNotIn("\x1b[1;97m", colored_bar)
 
+    def test_sync_ksu_tools_release_never_downgrades_and_syncs_pair(self) -> None:
+        old_upstream = {
+            "tag_name": "v3.4.2",
+            "assets": [
+                {"name": "ksud-aarch64-linux-android", "browser_download_url": "https://example.com/ksud"},
+                {"name": "KernelSU_Next_v3.4.2_33355-release.apk", "browser_download_url": "https://example.com/old.apk"},
+            ],
+        }
+        with mock.patch.object(update_stack_versions, "fetch_latest_release", return_value=old_upstream):
+            self.assertIsNone(update_stack_versions.sync_ksu_tools_release("tok", 33455, dry_run=True))
+
+        new_upstream = {
+            "tag_name": "v3.5.0",
+            "assets": [
+                {"name": "ksud-aarch64-linux-android", "browser_download_url": "https://example.com/ksud350"},
+                {"name": "KernelSU_Next_v3.5.0_33500-release.apk", "browser_download_url": "https://example.com/new.apk"},
+            ],
+        }
+        with mock.patch.object(update_stack_versions, "fetch_latest_release", return_value=new_upstream):
+            res = update_stack_versions.sync_ksu_tools_release("tok", 33455, dry_run=True)
+            self.assertEqual(res, ("v3.5.0", 33500))
+
+    def test_ensure_ksu_manager_upgrades_outdated_version_even_with_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_apk = Path(tmp) / "KernelSU_Next_v3.4.2-100-ga6c81fa4_33455-release.apk"
+            fake_apk.write_bytes(b"APK")
+            with mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+                 mock.patch.object(pocoroot, "adb_shell", side_effect=[
+                     "package:com.rifsxd.ksunext",
+                     "versionCode=33355 minSdk=26 targetSdk=36",
+                 ]), \
+                 mock.patch.object(pocoroot, "_download_github_asset", return_value=fake_apk) as m_dl, \
+                 mock.patch.object(pocoroot, "run_cmd") as m_run:
+                pocoroot.ensure_ksu_manager_and_shell_su("adb", min_version_code=33455)
+                m_dl.assert_called_once()
+                m_run.assert_called_once()
+                self.assertIn("install", m_run.call_args[0][0])
+
 
 if __name__ == "__main__":
     unittest.main()

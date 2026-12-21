@@ -320,13 +320,28 @@ def cmd_debloat(profile: dict[str, Any], codename: str, adb_bin: str, *, restore
         ok(T("debloat_done", count=removed))
 
 
-def ensure_ksu_manager_and_shell_su(adb_bin: str, *, dry_run: bool = False) -> None:
-    """Install KernelSU-Next Manager APK (33455+) if missing and wait for user to grant Shell root."""
-    if adb_has_root(adb_bin) or dry_run:
+def _get_installed_ksu_version_code(adb_bin: str) -> int:
+    out = adb_shell(adb_bin, "dumpsys package com.rifsxd.ksunext | grep -m1 versionCode=", check=False)
+    m = re.search(r"versionCode=(\d+)", out)
+    return int(m.group(1)) if m else 0
+
+
+def ensure_ksu_manager_and_shell_su(
+    adb_bin: str,
+    *,
+    min_version_code: int = 33455,
+    dry_run: bool = False,
+) -> None:
+    """Install or upgrade KernelSU-Next Manager APK to match ksud (33455+) and ensure Shell root."""
+    if dry_run:
         return
 
+    has_root = adb_has_root(adb_bin)
     pkgs = adb_shell(adb_bin, "pm list packages com.rifsxd.ksunext", check=False)
-    if "package:com.rifsxd.ksunext" not in pkgs:
+    installed = "package:com.rifsxd.ksunext" in pkgs
+    cur_code = _get_installed_ksu_version_code(adb_bin) if installed else 0
+
+    if not installed or cur_code < min_version_code:
         apps_dir = REPO_ROOT / "userspace" / "apps"
         apps_dir.mkdir(parents=True, exist_ok=True)
         apk = _download_github_asset("3114asi/POCOROOTNext", ".apk", apps_dir, tag="tools")
@@ -335,6 +350,9 @@ def ensure_ksu_manager_and_shell_su(adb_bin: str, *, dry_run: bool = False) -> N
         if apk and apk.is_file():
             run_cmd([adb_bin, "install", "-r", "--no-incremental", str(apk)], check=True)
             ok(T("app_installed", pkg="com.rifsxd.ksunext", file=apk.name))
+
+    if has_root:
+        return
 
     adb_shell(adb_bin, "monkey -p com.rifsxd.ksunext -c android.intent.category.LAUNCHER 1", check=False)
     warn(T("grant_shell_su"))
@@ -1420,8 +1438,12 @@ def main() -> int:
                     warn(f"Step '{name}' failed ({exc}); waiting for ADB and retrying once...")
                     wait_for_adb(adb_bin, timeout_sec=120)
 
+        ksu_min_code = int(profile.get("root", {}).get("version_code", 33455))
         ui.step_header(1, 7, "Root & KernelSU-Next Manager")
-        _run_step("Root & KernelSU-Next Manager", lambda: ensure_ksu_manager_and_shell_su(adb_bin, dry_run=args.dry_run))
+        _run_step(
+            "Root & KernelSU-Next Manager",
+            lambda: ensure_ksu_manager_and_shell_su(adb_bin, min_version_code=ksu_min_code, dry_run=args.dry_run),
+        )
         ui.step_header(2, 7, "Userspace ksud & SUSFS")
         _run_step("Userspace ksud & SUSFS", lambda: cmd_install_userspace(profile, codename, adb_bin))
         ui.step_header(3, 7, "Debloat (Standard Apps Preserved)")

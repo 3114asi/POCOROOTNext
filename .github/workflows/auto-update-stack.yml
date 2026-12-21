@@ -19,7 +19,7 @@ jobs:
       - name: Check upstream GitHub Releases for KernelSU-Next, SUSFS & modules
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/update_stack_versions.py
+        run: python3 tools/update_stack_versions.py --sync-tools-release
       - name: Commit & push updated versions if changed
         run: |
           if [ -n "$(git status --porcelain)" ]; then
