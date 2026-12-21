@@ -35,6 +35,7 @@ settings put secure keyguard_shortcut_right '{"isOverlay":false,"isSystemDefault
 settings put global stay_on_while_plugged_in 2 2>/dev/null || true
 settings put system key_home_screen_search_bar 2 2>/dev/null || true
 settings put secure key_home_screen_search_bar 2 2>/dev/null || true
+settings put system use_control_panel 1 2>/dev/null || true
 cmd device_config override privacy bg_location_check_is_enabled false 2>/dev/null || true
 cmd device_config override privacy safety_center_notifications_enabled false 2>/dev/null || true
 

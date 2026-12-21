@@ -733,6 +733,7 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         # Control Center QS tiles
         "settings put secure sysui_qs_tiles wifi,cell,bt,flashlight,autobrightness,airplane,nfc,scanner,rotation,settings,edit",
         "settings put system tile_host_edited_by_user 1",
+        "settings put system use_control_panel 1",
         # Suppress PermissionController & Activity Control background-activity reminders
         "cmd device_config override privacy bg_location_check_is_enabled false",
         "cmd device_config override privacy safety_center_notifications_enabled false",
@@ -969,6 +970,8 @@ def verify_and_heal_settings(adb_bin: str) -> None:
         ("system", "support_double_press_mode", "1"),
         ("global", "stay_on_while_plugged_in", "2"),
         ("system", "key_home_screen_search_bar", "2"),
+        ("global", "audio_safe_volume_state", "2"),
+        ("global", "bt_on_boot_safety_volume", "0"),
     ]
     for ns, key, expected in checks:
         cur = str(adb_shell(adb_bin, f"settings get {ns} {key}", su=True, check=False) or "").strip()
@@ -1008,7 +1011,10 @@ def verify_and_heal_settings(adb_bin: str) -> None:
         adb_bin,
         "for f in /data/adb/boot-completed.d/zz-pocoroot-gestures.sh "
         "/data/adb/boot-completed.d/zz-pocoroot-ota-heal.sh "
-        "/data/adb/service.d/zz-ota-autopatch.sh; do "
+        "/data/adb/service.d/zz-ota-autopatch.sh "
+        "/data/adb/service.d/zz-volume-safety.sh "
+        "/data/adb/service.d/zz-usb-stay-awake.sh "
+        "/data/adb/service.d/zz-kknd-clean.sh; do "
         "[ -f \"$f\" ] && chmod 755 \"$f\"; done",
         su=True,
         check=False,
@@ -1121,6 +1127,17 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             "sh /data/adb/service.d/zz-susfs-hide-vector.sh && rm -f /data/local/tmp/zz-susfs-hide-vector.sh",
             su=True,
             check=True,
+        )
+
+    kknd_clean = REPO_ROOT / "config" / "settings" / "zz-kknd-clean.sh"
+    if kknd_clean.is_file():
+        run_cmd([adb_bin, "push", str(kknd_clean), "/data/local/tmp/zz-kknd-clean.sh"], check=True)
+        adb_shell(
+            adb_bin,
+            "mkdir -p /data/adb/service.d && cp /data/local/tmp/zz-kknd-clean.sh /data/adb/service.d/zz-kknd-clean.sh && "
+            "chmod 755 /data/adb/service.d/zz-kknd-clean.sh && sh /data/adb/service.d/zz-kknd-clean.sh && rm -f /data/local/tmp/zz-kknd-clean.sh",
+            su=True,
+            check=False,
         )
 
     sus_path = pdir / "detectors" / "kknd-sus_path.txt"

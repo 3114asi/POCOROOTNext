@@ -366,6 +366,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("keyguard_shortcut_right" in s for s in sh_cmds))
             self.assertTrue(any("key_home_screen_search_bar 2" in s for s in sh_cmds))
             self.assertTrue(any("stay_on_while_plugged_in 2" in s for s in sh_cmds))
+            self.assertTrue(any("use_control_panel 1" in s for s in sh_cmds))
 
     def test_verify_and_heal_settings_fixes_power_button_drift(self) -> None:
         responses = [
@@ -376,6 +377,8 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             "1",  # support_double_press_mode
             "2",  # stay_on_while_plugged_in
             "2",  # key_home_screen_search_bar
+            "2",  # audio_safe_volume_state
+            "0",  # bt_on_boot_safety_volume
             "mLongPressOnPowerBehavior=LONG_PRESS_POWER_NOTHING",  # dumpsys window policy
             "",   # re-apply power_button_long_press=1
             '{"isOverlay":false,"isSystemDefault":false}',  # keyguard_shortcut_right
@@ -400,6 +403,7 @@ class TestPocorootOrchestratorLayer(unittest.TestCase):
             self.assertTrue(any("target.txt" in p for p in pushed))
             self.assertTrue(any("zz-ib-adapt.sh" in p for p in pushed))
             self.assertTrue(any("zz-tsoss.sh" in p for p in pushed))
+            self.assertTrue(any("zz-kknd-clean.sh" in p for p in pushed))
             self.assertTrue(any("/data/adb/susfs4ksu/sus_path.txt" in s for s in sh_cmds))
             self.assertTrue(any("com.google.android.gms.unstable" in s for s in sh_cmds))
 
