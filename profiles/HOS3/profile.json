@@ -1,0 +1,17 @@
+{
+  "id": "HOS3",
+  "os": {
+    "name": "HyperOS 3",
+    "hos_tag": "HOS3",
+    "rom_prefix": "OS3.",
+    "android": ["15", "16"],
+    "kernel_kmi": "android15-6.6"
+  },
+  "root": {
+    "framework": "KernelSU-Next",
+    "uapi": 6,
+    "susfs": "2.3.0",
+    "version": "v3.4.2",
+    "version_code": 33455
+  }
+}

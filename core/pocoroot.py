@@ -38,6 +38,8 @@ from boot_patcher import (  # noqa: E402
 )
 from device_guard import (  # noqa: E402
     DeviceMismatchError,
+    detect_flash_partition,
+    detect_kernel_kmi,
     find_device_boot,
     list_profiles,
     resolve_profile_and_device,
@@ -115,11 +117,26 @@ def cmd_check(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
     ui.kv_card("ADB Device Status", rows)
 
 
-def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run: bool = False) -> Path:
+def _resolve_profile_file(profile: dict[str, Any], *rel_parts: str) -> Path:
+    """Resolve a profile file (pif/detectors/ksu), falling back to HOS4 defaults if not overridden."""
+    candidate = Path(profile["_dir"]).joinpath(*rel_parts)
+    if candidate.is_file():
+        return candidate
+    return REPO_ROOT / "profiles" / "HOS4" / Path(*rel_parts)
+
+
+def ensure_patched_boot(
+    profile: dict[str, Any],
+    codename: str,
+    adb_bin: str,
+    *,
+    fastboot_bin: str = "fastboot",
+    dry_run: bool = False,
+) -> Path:
     """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing or ROM changed."""
     dev_meta = find_device_boot(profile, codename)
-    partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
-    img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
+    partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
+    img_name = dev_meta.get("patched_image", f"{partition}.img") if dev_meta else f"{partition}.img"
     boot_dir = Path(dev_meta["_dir"]) if dev_meta else (Path(profile["_dir"]) / "boots" / codename)
     boot_img = boot_dir / img_name
     rom_ver = ""
@@ -157,6 +174,7 @@ def ensure_patched_boot(profile: dict[str, Any], codename: str, adb_bin: str, *,
         rom_ver,
         profile["os"].get("hos_tag", ""),
         stock_out,
+        partition=partition,
     )
     if downloaded and downloaded.is_file():
         patch_init_boot(downloaded, boot_img, REPO_ROOT, partition=partition)
@@ -178,9 +196,9 @@ def cmd_flash(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
     dev_meta = find_device_boot(profile, actual_codename)
 
     slot = fb_info.get("slot") or "a"
-    partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
+    partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
     target_part = f"{partition}_{slot}" if slot in ("a", "b") else partition
-    boot_img = ensure_patched_boot(profile, actual_codename, adb_bin, dry_run=dry_run)
+    boot_img = ensure_patched_boot(profile, actual_codename, adb_bin, fastboot_bin=fastboot_bin, dry_run=dry_run)
 
     model_name = dev_meta["model"] if dev_meta else actual_codename
     ok(f"Device verified: {actual_codename} ({model_name}, unlocked={fb_info['unlocked']}, slot={slot})")
@@ -448,7 +466,8 @@ def cmd_install_userspace(profile: dict[str, Any], codename: str, adb_bin: str) 
     userspace_dir = REPO_ROOT / "userspace"
     ksud_bin = ensure_ksud(REPO_ROOT)
     susfs_bin = userspace_dir / "ksu_susfs-arm64"
-    kmi = profile["os"].get("kernel_kmi", "android15-6.6")
+    kernel_rel = adb_shell(adb_bin, "uname -r", check=False)
+    kmi = detect_kernel_kmi(kernel_rel, fallback=profile["os"].get("kernel_kmi", "android15-6.6"))
 
     if ksud_bin.is_file():
         run_cmd([adb_bin, "push", str(ksud_bin), "/data/local/tmp/ksud"], check=True)
@@ -520,11 +539,18 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
     installed_json = adb_shell(adb_bin, "/data/adb/ksud module list || ksud module list", su=True, check=False)
     missing_required = 0
 
+    hos_tag = profile["os"].get("hos_tag", "HOS4")
+    kernel_rel = adb_shell(adb_bin, "uname -r", check=False) if adb_available(adb_bin) else ""
+    kmi = detect_kernel_kmi(kernel_rel, fallback=profile["os"].get("kernel_kmi", "android15-6.6"))
+
     for line in _read_lines(REPO_ROOT / "config" / "modules.lock"):
         parts = line.split("|")
         if len(parts) < 5:
             continue
         mod_id, ver, src, _phase, req = parts[:5]
+        if mod_id == "poco_cn_launcher" and hos_tag not in ("HOS4", "HOS3"):
+            log(f"Skipping optional module {mod_id} (only supported on HOS4/HOS3, current={hos_tag}).")
+            continue
         if f'"{mod_id}"' in installed_json:
             ok(T("mod_exists", mod=mod_id))
             continue
@@ -538,6 +564,8 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
             repo = src.removeprefix("github:")
             for local_zip in sorted(mod_dir.glob("*.zip")):
                 try:
+                    if mod_id == "poco_cn_launcher" and hos_tag not in local_zip.name.upper():
+                        continue
                     with zipfile.ZipFile(local_zip) as zf:
                         prop = zf.read("module.prop").decode("utf-8", errors="ignore")
                         if f"id={mod_id}" in prop:
@@ -551,7 +579,9 @@ def cmd_modules(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_run
                 if "@" in repo:
                     repo, tag = repo.split("@", 1)
                 if mod_id == "vpnhide_kmod":
-                    hint = f"kmod-{profile['os'].get('kernel_kmi', 'android15-6.6')}"
+                    hint = f"kmod-{kmi}"
+                elif mod_id == "poco_cn_launcher":
+                    hint = hos_tag
                 elif tag == "tools":
                     hint = "IOS.Fonts" if mod_id == "iosfont" else mod_id
                 zip_path = _download_github_asset(repo, ".zip", mod_dir, hint=hint, tag=tag)
@@ -893,13 +923,15 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
             "mkdir -p /data/adb/service.d /data/adb/pocoroot && cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && rm -f /data/local/tmp/zz-ota-autopatch.sh",
             su=True,
         )
+        dev_meta = find_device_boot(profile, codename)
+        partition = detect_flash_partition(adb_bin, "fastboot", dev_meta)
         boot_dir = Path(profile["_dir"]) / "boots" / codename
-        stock_img = boot_dir / "stock_init_boot.img"
+        stock_img = boot_dir / f"stock_{partition}.img"
         rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
         rom_marker = boot_dir / ".stock_rom_version"
         if rom_ver and (not stock_img.is_file() or (rom_marker.is_file() and rom_marker.read_text(encoding="utf-8").strip() != rom_ver) or not rom_marker.is_file()):
             try:
-                download_stock_boot_from_release(codename, rom_ver, profile["os"]["hos_tag"], stock_img)
+                download_stock_boot_from_release(codename, rom_ver, profile["os"]["hos_tag"], stock_img, partition=partition)
                 rom_marker.write_text(rom_ver + "\n", encoding="utf-8")
             except Exception:
                 pass
@@ -1177,7 +1209,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
         check=False,
     )
 
-    target_file = pdir / "pif" / "target.txt"
+    target_file = _resolve_profile_file(profile, "pif", "target.txt")
     if target_file.is_file():
         run_cmd([adb_bin, "push", str(target_file), "/data/local/tmp/ib-target.txt"], check=True)
         adb_shell(
@@ -1190,7 +1222,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             check=False,
         )
 
-    pif_file = pdir / "pif" / "custom.pif.prop"
+    pif_file = _resolve_profile_file(profile, "pif", "custom.pif.prop")
     if pif_file.is_file():
         run_cmd([adb_bin, "push", str(pif_file), "/data/local/tmp/custom.pif.prop"], check=True)
         adb_shell(
@@ -1236,7 +1268,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
         su=True,
         check=False,
     )
-    miui_prof = pdir / "ksu" / "miui-home-profile.json"
+    miui_prof = _resolve_profile_file(profile, "ksu", "miui-home-profile.json")
     if miui_prof.is_file():
         run_cmd([adb_bin, "push", str(miui_prof), "/data/local/tmp/miui-home-profile.json"], check=True)
         adb_shell(
@@ -1277,7 +1309,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             check=False,
         )
 
-    sus_path = pdir / "detectors" / "kknd-sus_path.txt"
+    sus_path = _resolve_profile_file(profile, "detectors", "kknd-sus_path.txt")
     if sus_path.is_file():
         run_cmd([adb_bin, "push", str(sus_path), "/data/local/tmp/sus_path.txt"], check=True)
         adb_shell(
@@ -1287,7 +1319,7 @@ def cmd_detectors(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_r
             check=True,
         )
 
-    kknd_scope = pdir / "detectors" / "kknd-scope.json"
+    kknd_scope = _resolve_profile_file(profile, "detectors", "kknd-scope.json")
     ib_dir = str(
         adb_shell(
             adb_bin,
@@ -1404,8 +1436,8 @@ def main() -> int:
         if not codename:
             die("Could not detect device codename over ADB.")
         dev_meta = find_device_boot(profile, codename)
-        partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
-        img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
+        partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
+        img_name = dev_meta.get("patched_image", f"{partition}.img") if dev_meta else f"{partition}.img"
         boot_dir = Path(profile["_dir"]) / "boots" / codename
         stock_out = boot_dir / f"stock_{partition}.img"
         patched_out = boot_dir / img_name
@@ -1421,8 +1453,8 @@ def main() -> int:
         if not codename:
             die("Connect your phone or pass --device <codename> (e.g. --device onyx) to save the patched boot in the right folder.")
         dev_meta = find_device_boot(profile, codename)
-        partition = dev_meta.get("flash_partition", "init_boot") if dev_meta else "init_boot"
-        img_name = dev_meta.get("patched_image", "init_boot.img") if dev_meta else "init_boot.img"
+        partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
+        img_name = dev_meta.get("patched_image", f"{partition}.img") if dev_meta else f"{partition}.img"
         out_img = Path(profile["_dir"]) / "boots" / codename / img_name
         patch_init_boot(Path(args.patch_boot), out_img, REPO_ROOT, partition=partition)
         ok(f"Patched boot image saved to: {out_img}")
@@ -1482,7 +1514,7 @@ def main() -> int:
                 if "package:com.rifsxd.ksunext" not in ksu_pkg or rom_mismatch:
                     flashed_marker.unlink(missing_ok=True)
             if not flashed_marker.is_file():
-                patched_out = ensure_patched_boot(profile, codename, adb_bin, dry_run=args.dry_run)
+                patched_out = ensure_patched_boot(profile, codename, adb_bin, fastboot_bin=fastboot_bin, dry_run=args.dry_run)
                 if patched_out.is_file() and not args.dry_run:
                     log(T("auto_reboot_fb"))
                     run_cmd([adb_bin, "reboot", "bootloader"], check=True)

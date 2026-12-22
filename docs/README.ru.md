@@ -5,7 +5,7 @@
 **Кроссплатформенный (Windows · macOS · Linux) инструмент для чистой установки KernelSU-Next + SUSFS, удаления рекламы, настройки стандартных параметров и прохождения детекторов на устройствах POCO и Xiaomi HyperOS — со строгой защитой от прошивки чужой модели.**
 
 [![Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=for-the-badge&logo=python)](https://github.com/3114asi/POCOROOTNext)
-[![HyperOS](https://img.shields.io/badge/HyperOS-4%20%26%203-orange?style=for-the-badge&logo=xiaomi)](https://github.com/3114asi/POCOROOTNext/releases)
+[![HyperOS](https://img.shields.io/badge/HyperOS-4%20%7C%203%20%7C%202-orange?style=for-the-badge&logo=xiaomi)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Root](https://img.shields.io/badge/KernelSU--Next%20v3.4.2-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Languages](https://img.shields.io/badge/Docs-20%20Languages-purple?style=for-the-badge)](#-20-языков)
 [![Donate](https://img.shields.io/badge/Support-Donate-ff69b4?style=for-the-badge)](../DONATE.md)
@@ -48,16 +48,18 @@
 
 ---
 
-## 📦 Версионность по моделям и ОС (`profiles/`)
+## 📦 Универсальные профили ОС и поддержка POCO (`profiles/`)
 
-У каждого телефона и ветки HyperOS есть свой изолированный профиль со своим образом `boot` / `init_boot` и правилами проверки железа:
+**POCOROOTNext** использует универсальные профили HyperOS (`HOS4`, `HOS3`, `HOS2`), которые автоматически определяют модель POCO (`codename`), KMI ядра (`uname -r`) и раздел прошивки (`init_boot` на Android 13+ GKI или `boot` на более старых моделях):
 
-| ID профиля | Модель | Кодовое имя | ОС / Android | Root / KMI | Статус |
-| :--- | :--- | :---: | :--- | :--- | :---: |
-| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Готово |
-| `_template` | *Любой POCO / Xiaomi* | `custom` | HyperOS 3 / 4 | Расширяемый шаблон профиля | 🧩 Шаблон |
+| ID профиля | ОС / Android | Поддержка устройств | Root / KMI | Статус |
+| :--- | :--- | :--- | :--- | :---: |
+| **`HOS4`** | **HyperOS 4** (`OS4.*` / Android 17) | **Все POCO на HOS4** *(протестировано на POCO F7 `onyx`)* | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (авто-KMI) | ✅ Готово |
+| **`HOS3`** | **HyperOS 3** (`OS3.*` / Android 15–16) | **Все POCO на HOS3** *(авто-синхронизация `init_boot`/`boot`)* | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (авто-KMI) | ✅ Готово |
+| **`HOS2`** | **HyperOS 2** (`OS2.*` / Android 14–15) | **Все POCO на HOS2** *(авто-синхронизация `init_boot`/`boot`)* | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (авто-KMI) | ✅ Готово |
+| `_template` | *Своя HyperOS* | *Любой POCO / Xiaomi* | Расширяемый шаблон профиля | 🧩 Шаблон |
 
-> 💡 **Хотите добавить другой телефон?** Скопируйте `profiles/_template/` в `profiles/<МОДЕЛЬ>_HOS<ВЕРСИЯ>/`, укажите `codename` и `rom_prefix` в `profile.json` и положите `init_boot.img` этой модели в папку `boot/`.
+> 💡 **Другой смартфон POCO?** Просто подключите его в режиме ADB и запустите `install.bat` / `./install.sh`! `sync_boots.py` автоматически подтягивает стоковые `init_boot`/`boot` для POCO на `OS4`/`OS3`/`OS2` в релиз `boots`, либо можно указать свой образ/прошивку через `--patch-boot <путь>`.
 
 ---
 

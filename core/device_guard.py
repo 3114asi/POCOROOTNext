@@ -54,6 +54,45 @@ def parse_hos_tag(os_version: str, os_name_prop: str = "") -> str:
     return ""
 
 
+def detect_kernel_kmi(kernel_release: str, fallback: str = "android15-6.6") -> str:
+    """Extract GKI KMI (e.g. 'android15-6.6', 'android14-6.1') from 'uname -r'."""
+    m = re.match(r"^(\d+\.\d+)\.\d+-android(\d+)\b", kernel_release.strip())
+    if m:
+        return f"android{m.group(2)}-{m.group(1)}"
+    return fallback
+
+
+def detect_flash_partition(
+    adb_bin: str,
+    fastboot_bin: str,
+    dev_meta: dict[str, Any] | None = None,
+) -> str:
+    """Detect whether the target device flashes 'init_boot' (Android 13+ GKI) or 'boot'."""
+    if dev_meta and dev_meta.get("flash_partition"):
+        return str(dev_meta["flash_partition"])
+
+    if fastboot_available(fastboot_bin):
+        res = run_cmd([fastboot_bin, "getvar", "partition-type:init_boot"], check=False, timeout=10)
+        ptype = _parse_fastboot_var(res.stderr + "\n" + res.stdout, "partition-type:init_boot")
+        if ptype and ptype.lower() not in ("unknown", "error", ""):
+            return "init_boot"
+        res_boot = run_cmd([fastboot_bin, "getvar", "partition-type:boot"], check=False, timeout=10)
+        btype = _parse_fastboot_var(res_boot.stderr + "\n" + res_boot.stdout, "partition-type:boot")
+        if btype and btype.lower() not in ("unknown", "error", ""):
+            return "boot"
+
+    if adb_available(adb_bin):
+        if adb_shell(adb_bin, "ls /dev/block/by-name/init_boot* 2>/dev/null || true", check=False).strip():
+            return "init_boot"
+        if adb_shell(adb_bin, "ls /dev/block/by-name/boot* 2>/dev/null || true", check=False).strip():
+            return "boot"
+        first_api = adb_shell(adb_bin, "getprop ro.product.first_api_level", check=False).strip()
+        if first_api.isdigit() and int(first_api) < 33:
+            return "boot"
+
+    return "init_boot"
+
+
 def _parse_fastboot_var(output: str, var_name: str) -> str:
     pattern = re.compile(rf"^{re.escape(var_name)}:\s*(.+)$", re.MULTILINE | re.IGNORECASE)
     match = pattern.search(output.replace("\r", ""))
@@ -158,15 +197,21 @@ def verify_adb(
 
     if strict_os:
         rom_prefix = profile["os"].get("rom_prefix", "")
-        android_ver = str(profile["os"].get("android", ""))
+        android_cfg = profile["os"].get("android", "")
+        allowed_android = (
+            [str(x) for x in android_cfg]
+            if isinstance(android_cfg, (list, tuple, set))
+            else ([str(android_cfg)] if android_cfg else [])
+        )
         if rom_prefix and info["os_version"] and not info["os_version"].startswith(rom_prefix):
             raise DeviceMismatchError(
                 f"SAFETY ABORT: Device OS '{info['os_version']}' does not match profile '{profile['id']}' "
                 f"(expected prefix '{rom_prefix}')."
             )
-        if android_ver and info["android"] and info["android"] != android_ver:
+        if allowed_android and info["android"] and info["android"] not in allowed_android:
+            expected_str = "/".join(allowed_android)
             raise DeviceMismatchError(
-                f"SAFETY ABORT: Device Android '{info['android']}' does not match profile Android '{android_ver}'."
+                f"SAFETY ABORT: Device Android '{info['android']}' does not match profile Android '{expected_str}'."
             )
     return info
 
@@ -229,5 +274,5 @@ def resolve_profile_and_device(
         return profiles[0], codename
 
     raise RuntimeError(
-        "Could not auto-detect OS profile. Connect phone via ADB/Fastboot or pass --profile HOS4."
+        "Could not auto-detect OS profile. Connect phone via ADB/Fastboot or pass --profile HOS4 (or HOS3 / HOS2)."
     )

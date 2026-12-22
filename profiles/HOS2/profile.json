@@ -1,0 +1,17 @@
+{
+  "id": "HOS2",
+  "os": {
+    "name": "HyperOS 2",
+    "hos_tag": "HOS2",
+    "rom_prefix": "OS2.",
+    "android": ["14", "15"],
+    "kernel_kmi": "android14-6.1"
+  },
+  "root": {
+    "framework": "KernelSU-Next",
+    "uapi": 6,
+    "susfs": "2.3.0",
+    "version": "v3.4.2",
+    "version_code": 33455
+  }
+}

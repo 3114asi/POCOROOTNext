@@ -115,9 +115,6 @@ def extract_init_boot_via_http_range(ota_url: str, partition: str, out_img: Path
 def main() -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "3114asi/POCOROOTNext")
     devices = load_registered_devices()
-    if not devices:
-        print("[*] No registered devices found.")
-        return 0
 
     print(f"[*] Fetching {TRACKER_URL}...")
     req = urllib.request.Request(TRACKER_URL, headers={"User-Agent": "POCOROOTNext-Sync/1.0"})
@@ -149,32 +146,38 @@ def main() -> int:
             partition = matched_dev.get("flash_partition", "init_boot")
             if rom_prefix and not ver.startswith(rom_prefix):
                 continue
-        elif "poco" in item_name and ver.startswith(("OS4.", "OS3.")):
+            cand_parts = [partition]
+        elif "poco" in item_name and ver.startswith(("OS4.", "OS3.", "OS2.")):
             # Normalize regional suffix (e.g. onyx_eea_global -> onyx)
             codename = item_code.split("_")[0]
-            partition = "init_boot"
+            cand_parts = ["init_boot", "boot"]
         else:
             continue
 
-        asset_name = f"{codename}-{ver}-{partition}.img"
-        if asset_name in existing:
-            continue
+        extracted = False
+        for part_name in cand_parts:
+            asset_name = f"{codename}-{ver}-{part_name}.img"
+            if asset_name in existing:
+                extracted = True
+                break
 
-        print(f"[*] New OTA found: {ver} ({item_code} / {item.get('name')}) -> extracting {asset_name} via HTTP Range...")
-        with tempfile.TemporaryDirectory() as tmp:
-            out_img = Path(tmp) / asset_name
-            try:
-                if extract_init_boot_via_http_range(link, partition, out_img):
-                    subprocess.run(
-                        ["gh", "release", "upload", "boots", str(out_img), "--repo", repo, "--clobber"],
-                        check=True,
-                    )
-                    existing.add(asset_name)
-                    print(f"[+] Uploaded {asset_name} to release 'boots'!")
-                else:
-                    print(f"[!] Could not extract {partition} from {link}")
-            except Exception as exc:
-                print(f"[!] Failed {asset_name}: {exc}")
+            print(f"[*] New OTA found: {ver} ({item_code} / {item.get('name')}) -> extracting {asset_name} via HTTP Range...")
+            with tempfile.TemporaryDirectory() as tmp:
+                out_img = Path(tmp) / asset_name
+                try:
+                    if extract_init_boot_via_http_range(link, part_name, out_img):
+                        subprocess.run(
+                            ["gh", "release", "upload", "boots", str(out_img), "--repo", repo, "--clobber"],
+                            check=True,
+                        )
+                        existing.add(asset_name)
+                        print(f"[+] Uploaded {asset_name} to release 'boots'!")
+                        extracted = True
+                        break
+                except Exception as exc:
+                    print(f"[!] Failed {asset_name}: {exc}")
+        if not extracted:
+            print(f"[!] Could not extract {cand_parts} from {link}")
 
     return 0
 

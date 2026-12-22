@@ -5,7 +5,7 @@
 **Automated, cross-platform (Windows · macOS · Linux) root, debloat, module stack, and detector hardening for POCO & Xiaomi HyperOS devices — with strict model-verification guards.**
 
 [![Platform](https://img.shields.io/badge/OS-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=for-the-badge&logo=python)](https://github.com/3114asi/POCOROOTNext)
-[![HyperOS](https://img.shields.io/badge/HyperOS-4%20%26%203-orange?style=for-the-badge&logo=xiaomi)](https://github.com/3114asi/POCOROOTNext/releases)
+[![HyperOS](https://img.shields.io/badge/HyperOS-4%20%7C%203%20%7C%202-orange?style=for-the-badge&logo=xiaomi)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Root](https://img.shields.io/badge/KernelSU--Next%20v3.4.2-SUSFS%202.3.0-green?style=for-the-badge&logo=android)](https://github.com/3114asi/POCOROOTNext/releases)
 [![Languages](https://img.shields.io/badge/Docs-20%20Languages-purple?style=for-the-badge)](#-20-languages)
 [![Donate](https://img.shields.io/badge/Support-Donate-ff69b4?style=for-the-badge)](DONATE.md)
@@ -49,16 +49,18 @@ Setting up a freshly flashed **POCO / Xiaomi HyperOS** smartphone manually takes
 
 ---
 
-## 📦 Device & OS Versioning (`profiles/`)
+## 📦 Universal OS Profiles & Device Support (`profiles/`)
 
-Every device and HyperOS branch has its own isolated profile with its own `boot` / `init_boot` image and hardware verification rules:
+**POCOROOTNext** uses universal HyperOS profiles (`HOS4`, `HOS3`, `HOS2`) that auto-detect your POCO model (`codename`), kernel KMI (`uname -r`), and flash partition (`init_boot` on Android 13+ GKI or `boot` on older devices):
 
-| Profile ID | Device | Codename | OS / Android | Root / KMI | Status |
-| :--- | :--- | :---: | :--- | :--- | :---: |
-| **`HOS4`** | **POCO F7** | `onyx` | **HyperOS 4** (`OS4.*` / Android 17) | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (`android15-6.6`) | ✅ Ready |
-| `_template` | *Any POCO / Xiaomi* | `custom` | HyperOS 3 / 4 | Extensible profile template | 🧩 Template |
+| Profile ID | OS / Android | Target Devices | Root / KMI | Status |
+| :--- | :--- | :--- | :--- | :---: |
+| **`HOS4`** | **HyperOS 4** (`OS4.*` / Android 17) | **All POCO on HOS4** *(tested on POCO F7 `onyx`)* | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (auto KMI) | ✅ Ready |
+| **`HOS3`** | **HyperOS 3** (`OS3.*` / Android 15–16) | **All POCO on HOS3** *(auto-synced `init_boot`/`boot`)* | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (auto KMI) | ✅ Ready |
+| **`HOS2`** | **HyperOS 2** (`OS2.*` / Android 14–15) | **All POCO on HOS2** *(auto-synced `init_boot`/`boot`)* | KSU-Next v3.4.2 uapi 6 + SUSFS 2.3.0 (auto KMI) | ✅ Ready |
+| `_template` | *Custom HyperOS* | *Any POCO / Xiaomi* | Extensible profile template | 🧩 Template |
 
-> 💡 **Want to add another phone?** Copy `profiles/_template/` to `profiles/<MODEL>_HOS<VER>/`, set `codename` and `rom_prefix` in `profile.json`, and place the device's `init_boot.img` in `boot/`.
+> 💡 **Using another POCO?** Just connect it in ADB mode and run `install.bat` / `./install.sh`! `sync_boots.py` automatically syncs stock `init_boot`/`boot` images for POCO `OS4`/`OS3`/`OS2` devices into the `boots` release, or you can pass your own stock image/ROM via `--patch-boot <path>`.
 
 ---
 

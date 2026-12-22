@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.4 (2026-12-22)
+- **Universal All-POCO Support (`HOS4` / `HOS3` / `HOS2`):** Added `profiles/HOS3/profile.json` (Android 15–16) and `profiles/HOS2/profile.json` (Android 14–15) alongside `HOS4`, with multi-Android version matching in `verify_adb()` (`core/device_guard.py`) and automatic fallback to `profiles/HOS4` defaults via `_resolve_profile_file()` (`core/pocoroot.py`).
+- **Dynamic Kernel KMI & `init_boot`/`boot` Auto-Detection:** Added `detect_kernel_kmi()` (parses `uname -r`, e.g. `android15-6.6`, `android14-6.1`, `android13-5.15`) and `detect_flash_partition()` (probes Fastboot `partition-type:init_boot` and ADB `/dev/block/by-name` + `ro.product.first_api_level`) in `core/device_guard.py`, wired into `ensure_patched_boot()`, `cmd_flash()`, `cmd_install_userspace()`, `cmd_modules()`, `cmd_settings()`, `--pull-boot`, and `--patch-boot`.
+- **Dynamic `zz-kknd-clean.sh` Uname:** Replaced hardcoded `6.6.118-android15-6.6` in `config/settings/zz-kknd-clean.sh` with dynamic parsing of the device's actual `uname -r`.
+- **OS-Aware `POCOCNLauncher` & Universal `sync_boots.py`:** `cmd_modules()` now selects the matching `HOS4`/`HOS3` `POCOCNLauncher` release asset (and safely skips it on `HOS2`), while `tools/sync_boots.py` syncs all POCO devices across `OS4.`, `OS3.`, and `OS2.` with automatic `init_boot` -> `boot` fallback in `payload.bin`.
+
 ## v1.0.3 (2026-12-22)
 - **Progress Bar & Step Header Contrast Fix:** Replaced `white_bold` (`\033[1;97m`, invisible on light terminal themes) with `bold` (`\033[1m`) in `render_progress()` and `cyan(bold(...))` in `step_header()` (`core/ui.py`), and added a `FORCE_COLOR=1` regression assertion in `tests/test_pocoroot.py`.
 - **Unified Download Progress Bar:** Replaced remaining `urllib.request.urlretrieve` calls in `core/boot_patcher.py` (`ensure_host_ksud`, `ensure_magiskboot` for `Magisk-*.apk`, and `download_stock_rom`) with `_atomic_download()` (`download_with_progress()`), so every download displays the live progress bar, percentage, speed, and ETA.

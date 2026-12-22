@@ -225,10 +225,11 @@ def download_stock_boot_from_release(
     hos_tag: str,
     out_img: Path,
     *,
+    partition: str = "",
     repo: str = "3114asi/POCOROOTNext",
     tag: str = "boots",
 ) -> Path | None:
-    """Download stock 8 MB init_boot/boot image for codename+ROM from GitHub Releases."""
+    """Download stock init_boot/boot image for codename+ROM from GitHub Releases."""
     api_url = f"https://api.github.com/repos/{repo}/releases/tags/{tag}"
     try:
         req = urllib.request.Request(api_url, headers={"User-Agent": "POCOROOTNext/1.0"})
@@ -244,18 +245,27 @@ def download_stock_boot_from_release(
     h_num = hos_tag.replace("HOS", "").lower()
 
     chosen = None
+    part_suffix = f"-{partition.lower()}.img" if partition else ""
+
+    def _matches(name: str) -> bool:
+        if not name.endswith(".img"):
+            return False
+        if part_suffix:
+            return name.endswith(part_suffix)
+        return True
+
     # 1. Exact codename + rom_version match
     if r_low:
         for a in assets:
             name = a.get("name", "").lower()
-            if name.startswith(f"{c_low}-") and r_low in name and name.endswith(".img"):
+            if name.startswith(f"{c_low}-") and r_low in name and _matches(name):
                 chosen = a
                 break
     # 2. Fallback: codename + HOS major version (e.g. onyx-os4)
     if chosen is None and h_num:
         for a in assets:
             name = a.get("name", "").lower()
-            if name.startswith(f"{c_low}-os{h_num}") and name.endswith(".img"):
+            if name.startswith(f"{c_low}-os{h_num}") and _matches(name):
                 chosen = a
                 break
 

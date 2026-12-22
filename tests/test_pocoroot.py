@@ -164,6 +164,42 @@ class TestDeviceGuardLayer(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 device_guard.resolve_profile_and_device(REPO_ROOT / "profiles", "adb", "fastboot")
 
+    def test_detect_kernel_kmi_and_flash_partition(self) -> None:
+        self.assertEqual(device_guard.detect_kernel_kmi("6.6.118-android15-8-g0908354dac1b"), "android15-6.6")
+        self.assertEqual(device_guard.detect_kernel_kmi("6.1.75-android14-11-g123456"), "android14-6.1")
+        self.assertEqual(device_guard.detect_kernel_kmi("5.15.148-android13-5"), "android13-5.15")
+        self.assertEqual(device_guard.detect_kernel_kmi("custom-non-gki", fallback="android14-6.1"), "android14-6.1")
+
+        # Fastboot without init_boot falls back to boot
+        with mock.patch.object(device_guard, "fastboot_available", return_value=True), \
+             mock.patch.object(device_guard, "run_cmd", side_effect=[
+                 mock.Mock(stdout="", stderr="getvar:partition-type:init_boot FAILED"),
+                 mock.Mock(stdout="", stderr="partition-type:boot: raw\n"),
+             ]):
+            self.assertEqual(device_guard.detect_flash_partition("adb", "fastboot"), "boot")
+
+        # ADB with first_api_level < 33 falls back to boot
+        with mock.patch.object(device_guard, "fastboot_available", return_value=False), \
+             mock.patch.object(device_guard, "adb_available", return_value=True), \
+             mock.patch.object(device_guard, "adb_shell", side_effect=["", "", "31"]):
+            self.assertEqual(device_guard.detect_flash_partition("adb", "fastboot"), "boot")
+
+    def test_hos3_and_hos2_profiles_and_fallback(self) -> None:
+        hos3 = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS3")
+        hos2 = device_guard.load_profile(REPO_ROOT / "profiles" / "HOS2")
+        for android_ver in ("15", "16"):
+            info = {"codename": "peridot", "model": "POCO F6", "os_version": "OS3.0.10.0.VNPMIXM", "android": android_ver}
+            with mock.patch.object(device_guard, "get_adb_info", return_value=info):
+                device_guard.verify_adb("adb", hos3, expected_codename="peridot", strict_os=True)
+
+        info2 = {"codename": "marble", "model": "POCO F5", "os_version": "OS2.0.5.0.VMRMIXM", "android": "14"}
+        with mock.patch.object(device_guard, "get_adb_info", return_value=info2):
+            device_guard.verify_adb("adb", hos2, expected_codename="marble", strict_os=True)
+
+        # Profile file inheritance falls back to HOS4 defaults
+        self.assertTrue(pocoroot._resolve_profile_file(hos3, "pif", "target.txt").is_file())
+        self.assertTrue(pocoroot._resolve_profile_file(hos2, "detectors", "kknd-scope.json").is_file())
+
 
 class TestBootPatcherLayer(unittest.TestCase):
     def test_atomic_download_rejects_truncated_file(self) -> None:
