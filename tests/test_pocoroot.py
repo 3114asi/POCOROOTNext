@@ -682,5 +682,131 @@ class TestUiLayer(unittest.TestCase):
                 self.assertIn("install", m_run.call_args[0][0])
 
 
+class TestUniversalPocoStateLayer(unittest.TestCase):
+    def test_is_gki_kernel_and_kmi_to_hint(self) -> None:
+        self.assertTrue(device_guard.is_gki_kernel("6.6.118-android15-8-g0908354dac1b"))
+        self.assertTrue(device_guard.is_gki_kernel("6.1.75-android14-11-g1234"))
+        self.assertTrue(device_guard.is_gki_kernel("5.15.148-android13-8-g5678"))
+        self.assertTrue(device_guard.is_gki_kernel("5.10.198-android12-9-g9abc"))
+        self.assertTrue(device_guard.is_gki_kernel(""))  # Fastboot unknown fallback
+        self.assertFalse(device_guard.is_gki_kernel("4.19.157-perf-g1234567"))
+        self.assertFalse(device_guard.is_gki_kernel("5.4.210-qgki-g1234567"))
+
+        self.assertEqual(device_guard.kmi_to_hint("android15-6.6"), "6.6.")
+        self.assertEqual(device_guard.kmi_to_hint("android14-6.1"), "6.1.")
+        self.assertEqual(device_guard.kmi_to_hint("android13-5.15"), "5.15.")
+        self.assertEqual(device_guard.kmi_to_hint("android12-5.10"), "5.10.")
+        self.assertEqual(device_guard.kmi_to_hint("android16-6.12"), "6.12.")
+
+    def test_ksud_extracts_all_gki_kmi_blobs(self) -> None:
+        ksud_bin = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
+        if not ksud_bin.is_file():
+            self.skipTest("userspace/ksud-uapi6-arm64 not present")
+        for kmi in ("android12-5.10", "android13-5.15", "android14-6.1", "android15-6.6", "android16-6.12"):
+            hint = boot_patcher._kmi_to_hint(kmi)
+            with tempfile.TemporaryDirectory() as tmp:
+                ksuinit_p, ko_p = boot_patcher.extract_ksud_lkm_blobs(ksud_bin, Path(tmp), kmi_hint=hint, kmi=kmi)
+                self.assertTrue(ksuinit_p.is_file())
+                self.assertTrue(ko_p.is_file())
+                self.assertIn(f"vermagic={hint}".encode(), ko_p.read_bytes())
+
+    def test_non_gki_kernel_rejected_by_resolve_device_kmi(self) -> None:
+        profile = {"id": "HOS2", "os": {"kernel_kmi": "android14-6.1"}}
+        with mock.patch.object(pocoroot, "adb_available", return_value=True), \
+             mock.patch.object(pocoroot, "adb_shell", return_value="4.19.157-perf-g1234"):
+            with self.assertRaises(SystemExit) as ctx:
+                pocoroot._resolve_device_kmi(profile, "adb")
+            self.assertNotEqual(ctx.exception.code, 0)
+
+    def test_ensure_patched_boot_passes_dynamic_kmi_and_repatches_on_kmi_change(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prof_dir = Path(tmp) / "HOS2"
+            prof_dir.mkdir(parents=True)
+            profile = {
+                "id": "HOS2",
+                "_dir": str(prof_dir),
+                "_boots": {},
+                "os": {"hos_tag": "HOS2", "kernel_kmi": "android14-6.1"},
+            }
+            calls: list[dict[str, object]] = []
+
+            def fake_patch(src: Path, out: Path, repo_root: Path, **kwargs: object) -> Path:
+                calls.append({"partition": kwargs.get("partition"), "kmi": kwargs.get("kmi")})
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(b"PATCHED")
+                return out
+
+            def fake_dl(codename: str, rom_ver: str, hos_tag: str, out_img: Path, partition: str = "init_boot") -> Path:
+                out_img.parent.mkdir(parents=True, exist_ok=True)
+                out_img.write_bytes(b"STOCK")
+                return out_img
+
+            with mock.patch.object(pocoroot, "adb_available", return_value=True), \
+                 mock.patch.object(pocoroot, "detect_flash_partition", return_value="boot"), \
+                 mock.patch.object(pocoroot, "adb_shell", side_effect=[
+                     "OS2.0.5.0.UNLMIXM", "6.1.75-android14-11-g123",
+                     "OS2.0.5.0.UNLMIXM", "6.1.75-android14-11-g123",
+                     "OS2.0.5.0.UNLMIXM", "6.6.118-android15-8-g456",
+                 ]), \
+                 mock.patch.object(pocoroot, "pull_boot_from_device", side_effect=RuntimeError("no root")), \
+                 mock.patch.object(pocoroot, "download_stock_boot_from_release", side_effect=fake_dl), \
+                 mock.patch.object(pocoroot, "patch_init_boot", side_effect=fake_patch):
+                # 1. Initial patch for duchamp (6.1 + boot)
+                out1 = pocoroot.ensure_patched_boot(profile, "duchamp", "adb")
+                self.assertEqual(out1.name, "boot.img")
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(calls[0], {"partition": "boot", "kmi": "android14-6.1"})
+
+                # 2. Cached hit (same ROM + same KMI) -> no repatch
+                out2 = pocoroot.ensure_patched_boot(profile, "duchamp", "adb")
+                self.assertEqual(out2, out1)
+                self.assertEqual(len(calls), 1)
+
+                # 3. KMI changed -> must repatch with new KMI
+                pocoroot.ensure_patched_boot(profile, "duchamp", "adb")
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(calls[1], {"partition": "boot", "kmi": "android15-6.6"})
+
+    def test_cmd_settings_stock_marker_only_written_when_downloaded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prof_dir = Path(tmp) / "HOS3"
+            prof_dir.mkdir(parents=True)
+            profile = {
+                "id": "HOS3",
+                "_dir": str(prof_dir),
+                "_boots": {},
+                "os": {"hos_tag": "HOS3", "kernel_kmi": "android15-6.6"},
+            }
+            with mock.patch.object(pocoroot, "verify_adb"), \
+                 mock.patch.object(pocoroot, "adb_has_root", return_value=True), \
+                 mock.patch.object(pocoroot, "detect_flash_partition", return_value="boot"), \
+                 mock.patch.object(pocoroot, "adb_shell", return_value="OS3.0.10.0.WNLMIXM"), \
+                 mock.patch.object(pocoroot, "run_cmd"), \
+                 mock.patch.object(pocoroot, "download_stock_boot_from_release", return_value=None), \
+                 mock.patch.object(pocoroot, "verify_and_heal_settings", return_value=False):
+                pocoroot.cmd_settings(profile, "duchamp", "adb")
+                marker = prof_dir / "boots" / "duchamp" / ".stock_rom_version"
+                self.assertFalse(marker.exists())
+
+    def test_auto_already_installed_state_skips_flashing_and_runs_check(self) -> None:
+        profile = {
+            "id": "HOS4",
+            "_dir": str(REPO_ROOT / "profiles" / "HOS4"),
+            "_boots": {},
+            "os": {"name": "HyperOS 4", "hos_tag": "HOS4", "kernel_kmi": "android15-6.6"},
+            "root": {"version_code": 33455},
+        }
+        with mock.patch.object(pocoroot, "find_tool", side_effect=["adb", "fastboot"]), \
+             mock.patch.object(pocoroot, "resolve_profile_and_device", return_value=(profile, "rodin")), \
+             mock.patch.object(pocoroot, "is_stack_installed", return_value=True), \
+             mock.patch.object(pocoroot, "cmd_check") as m_check, \
+             mock.patch.object(pocoroot, "cmd_flash") as m_flash, \
+             mock.patch.object(sys, "argv", ["pocoroot.py", "--auto"]):
+            rc = pocoroot.main()
+            self.assertEqual(rc, 0)
+            m_check.assert_called_once()
+            m_flash.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

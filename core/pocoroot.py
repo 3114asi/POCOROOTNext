@@ -41,6 +41,7 @@ from device_guard import (  # noqa: E402
     detect_flash_partition,
     detect_kernel_kmi,
     find_device_boot,
+    is_gki_kernel,
     list_profiles,
     resolve_profile_and_device,
     verify_adb,
@@ -125,15 +126,37 @@ def _resolve_profile_file(profile: dict[str, Any], *rel_parts: str) -> Path:
     return REPO_ROOT / "profiles" / "HOS4" / Path(*rel_parts)
 
 
+def _resolve_device_kmi(
+    profile: dict[str, Any],
+    adb_bin: str,
+    requested_kmi: str | None = None,
+) -> str:
+    """Resolve GKI KMI from --kmi, ADB uname -r (rejecting non-GKI), or profile fallback."""
+    if requested_kmi:
+        return requested_kmi.strip()
+    fallback = str(profile.get("os", {}).get("kernel_kmi", "android15-6.6"))
+    if adb_available(adb_bin):
+        kernel_rel = adb_shell(adb_bin, "uname -r", check=False).strip()
+        if kernel_rel:
+            if not is_gki_kernel(kernel_rel):
+                die(
+                    f"Unsupported non-GKI kernel '{kernel_rel}'. "
+                    "POCOROOTNext LKM requires a GKI 2.0 kernel (5.10+ with -androidN)."
+                )
+            return detect_kernel_kmi(kernel_rel, fallback=fallback)
+    return fallback
+
+
 def ensure_patched_boot(
     profile: dict[str, Any],
     codename: str,
     adb_bin: str,
     *,
     fastboot_bin: str = "fastboot",
+    kmi: str | None = None,
     dry_run: bool = False,
 ) -> Path:
-    """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing or ROM changed."""
+    """Ensure a patched init_boot/boot image exists on the client PC, fetching & patching locally if missing or ROM/KMI changed."""
     dev_meta = find_device_boot(profile, codename)
     partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
     img_name = dev_meta.get("patched_image", f"{partition}.img") if dev_meta else f"{partition}.img"
@@ -145,13 +168,28 @@ def ensure_patched_boot(
     if not rom_ver and dev_meta:
         rom_ver = dev_meta.get("rom_version", "")
 
+    kmi_marker = boot_dir / ".kmi"
+    cached_kmi = kmi_marker.read_text(encoding="utf-8").strip() if kmi_marker.is_file() else ""
+    if kmi:
+        effective_kmi = kmi.strip()
+    elif adb_available(adb_bin):
+        effective_kmi = _resolve_device_kmi(profile, adb_bin)
+    elif cached_kmi:
+        effective_kmi = cached_kmi
+    else:
+        effective_kmi = str((dev_meta or {}).get("kernel_kmi") or profile.get("os", {}).get("kernel_kmi", "android15-6.6"))
+
     ver_marker = boot_dir / ".rom_version"
     cached_ver = ver_marker.read_text(encoding="utf-8").strip() if ver_marker.is_file() else ""
-    if boot_img.is_file() and (not rom_ver or cached_ver == rom_ver):
+    kmi_matches = not cached_kmi or cached_kmi == effective_kmi
+    if boot_img.is_file() and (not rom_ver or cached_ver == rom_ver) and kmi_matches:
         return boot_img
 
     if dry_run:
-        log(f"[DRY-RUN] Would locate/download stock {partition}.img for '{codename}' ({rom_ver or 'auto'}) and patch it on this PC.")
+        log(
+            f"[DRY-RUN] Would locate/download stock {partition}.img for '{codename}' "
+            f"({rom_ver or 'auto'}, kmi={effective_kmi}) and patch it on this PC."
+        )
         return boot_img
 
     log(T("auto_pull_patch"))
@@ -160,9 +198,10 @@ def ensure_patched_boot(
     if adb_available(adb_bin):
         try:
             pull_boot_from_device(adb_bin, stock_out, partition=partition)
-            patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition)
+            patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition, kmi=effective_kmi)
             if rom_ver:
                 ver_marker.write_text(f"{rom_ver}\n", encoding="utf-8")
+            kmi_marker.write_text(f"{effective_kmi}\n", encoding="utf-8")
             ok(T("patched_boot", path=boot_img))
             return boot_img
         except RuntimeError:
@@ -177,9 +216,10 @@ def ensure_patched_boot(
         partition=partition,
     )
     if downloaded and downloaded.is_file():
-        patch_init_boot(downloaded, boot_img, REPO_ROOT, partition=partition)
+        patch_init_boot(downloaded, boot_img, REPO_ROOT, partition=partition, kmi=effective_kmi)
         if rom_ver:
             ver_marker.write_text(f"{rom_ver}\n", encoding="utf-8")
+        kmi_marker.write_text(f"{effective_kmi}\n", encoding="utf-8")
         ok(T("patched_boot", path=boot_img))
         return boot_img
 
@@ -187,7 +227,15 @@ def ensure_patched_boot(
     return boot_img
 
 
-def cmd_flash(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin: str, *, dry_run: bool = False) -> None:
+def cmd_flash(
+    profile: dict[str, Any],
+    codename: str,
+    adb_bin: str,
+    fastboot_bin: str,
+    *,
+    kmi: str | None = None,
+    dry_run: bool = False,
+) -> None:
     if not fastboot_available(fastboot_bin):
         die("Device must be in Fastboot mode to flash boot/init_boot.")
 
@@ -198,7 +246,14 @@ def cmd_flash(profile: dict[str, Any], codename: str, adb_bin: str, fastboot_bin
     slot = fb_info.get("slot") or "a"
     partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
     target_part = f"{partition}_{slot}" if slot in ("a", "b") else partition
-    boot_img = ensure_patched_boot(profile, actual_codename, adb_bin, fastboot_bin=fastboot_bin, dry_run=dry_run)
+    boot_img = ensure_patched_boot(
+        profile,
+        actual_codename,
+        adb_bin,
+        fastboot_bin=fastboot_bin,
+        kmi=kmi,
+        dry_run=dry_run,
+    )
 
     model_name = dev_meta["model"] if dev_meta else actual_codename
     ok(f"Device verified: {actual_codename} ({model_name}, unlocked={fb_info['unlocked']}, slot={slot})")
@@ -931,8 +986,9 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
         rom_marker = boot_dir / ".stock_rom_version"
         if rom_ver and (not stock_img.is_file() or (rom_marker.is_file() and rom_marker.read_text(encoding="utf-8").strip() != rom_ver) or not rom_marker.is_file()):
             try:
-                download_stock_boot_from_release(codename, rom_ver, profile["os"]["hos_tag"], stock_img, partition=partition)
-                rom_marker.write_text(rom_ver + "\n", encoding="utf-8")
+                dl_res = download_stock_boot_from_release(codename, rom_ver, profile["os"]["hos_tag"], stock_img, partition=partition)
+                if dl_res and dl_res.is_file():
+                    rom_marker.write_text(rom_ver + "\n", encoding="utf-8")
             except Exception:
                 pass
         if stock_img.is_file():
@@ -1383,6 +1439,7 @@ def main() -> int:
     )
     parser.add_argument("--profile", help="Universal HyperOS profile ID (e.g. HOS4). Auto-detected from phone if omitted.")
     parser.add_argument("--device", help="Device codename (e.g. onyx). Auto-detected from connected phone if omitted.")
+    parser.add_argument("--kmi", help="Override GKI KMI (e.g. android15-6.6, android14-6.1, android13-5.15).")
     parser.add_argument("--list-profiles", action="store_true", help="List universal OS profiles and supported device boots.")
     parser.add_argument("--check", action="store_true", help="Verify connected device model, OS, and root status.")
     parser.add_argument("--flash", action="store_true", help="Verify device codename in Fastboot and flash its patched boot/init_boot.")
@@ -1442,10 +1499,12 @@ def main() -> int:
         stock_out = boot_dir / f"stock_{partition}.img"
         patched_out = boot_dir / img_name
         ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
-        log(f"Pulling stock {partition} from '{codename}'...")
+        kmi = _resolve_device_kmi(profile, adb_bin, args.kmi)
+        log(f"Pulling stock {partition} from '{codename}' (kmi={kmi})...")
         pull_boot_from_device(adb_bin, stock_out, partition=partition)
         ok(f"Pulled stock image: {stock_out}")
-        patch_init_boot(stock_out, patched_out, REPO_ROOT, partition=partition)
+        patch_init_boot(stock_out, patched_out, REPO_ROOT, partition=partition, kmi=kmi)
+        (boot_dir / ".kmi").write_text(f"{kmi}\n", encoding="utf-8")
         ok(f"Patched boot image ready: {patched_out}")
         return 0
 
@@ -1455,8 +1514,11 @@ def main() -> int:
         dev_meta = find_device_boot(profile, codename)
         partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
         img_name = dev_meta.get("patched_image", f"{partition}.img") if dev_meta else f"{partition}.img"
-        out_img = Path(profile["_dir"]) / "boots" / codename / img_name
-        patch_init_boot(Path(args.patch_boot), out_img, REPO_ROOT, partition=partition)
+        boot_dir = Path(profile["_dir"]) / "boots" / codename
+        out_img = boot_dir / img_name
+        kmi = _resolve_device_kmi(profile, adb_bin, args.kmi)
+        patch_init_boot(Path(args.patch_boot), out_img, REPO_ROOT, partition=partition, kmi=kmi)
+        (boot_dir / ".kmi").write_text(f"{kmi}\n", encoding="utf-8")
         ok(f"Patched boot image saved to: {out_img}")
         return 0
 
@@ -1465,7 +1527,7 @@ def main() -> int:
         return 0
 
     if args.flash:
-        cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
+        cmd_flash(profile, codename, adb_bin, fastboot_bin, kmi=args.kmi, dry_run=args.dry_run)
         return 0
 
     if args.debloat or args.debloat_restore:
@@ -1514,7 +1576,15 @@ def main() -> int:
                 if "package:com.rifsxd.ksunext" not in ksu_pkg or rom_mismatch:
                     flashed_marker.unlink(missing_ok=True)
             if not flashed_marker.is_file():
-                patched_out = ensure_patched_boot(profile, codename, adb_bin, fastboot_bin=fastboot_bin, dry_run=args.dry_run)
+                resolved_kmi = _resolve_device_kmi(profile, adb_bin, args.kmi)
+                patched_out = ensure_patched_boot(
+                    profile,
+                    codename,
+                    adb_bin,
+                    fastboot_bin=fastboot_bin,
+                    kmi=resolved_kmi,
+                    dry_run=args.dry_run,
+                )
                 if patched_out.is_file() and not args.dry_run:
                     log(T("auto_reboot_fb"))
                     run_cmd([adb_bin, "reboot", "bootloader"], check=True)
@@ -1523,7 +1593,7 @@ def main() -> int:
                         if fastboot_available(fastboot_bin):
                             break
                         time.sleep(0.5)
-                    cmd_flash(profile, codename, adb_bin, fastboot_bin, dry_run=args.dry_run)
+                    cmd_flash(profile, codename, adb_bin, fastboot_bin, kmi=resolved_kmi, dry_run=args.dry_run)
                     log(T("wait_adb"))
                     wait_for_adb(adb_bin, timeout_sec=180)
 

@@ -62,6 +62,29 @@ def detect_kernel_kmi(kernel_release: str, fallback: str = "android15-6.6") -> s
     return fallback
 
 
+def is_gki_kernel(kernel_release: str) -> bool:
+    """Return True if kernel_release is a GKI 2.0 kernel (5.10+ with -androidN) or unknown/empty."""
+    rel = kernel_release.strip()
+    if not rel:
+        return True
+    m = re.match(r"^(\d+)\.(\d+)\.\d+-android(\d+)\b", rel)
+    if not m:
+        return False
+    major, minor = int(m.group(1)), int(m.group(2))
+    return (major, minor) >= (5, 10)
+
+
+def kmi_to_hint(kmi: str) -> str:
+    """Convert GKI KMI (e.g. 'android14-6.1') into vermagic prefix hint (e.g. '6.1.')."""
+    m = re.search(r"(\d+\.\d+)$", kmi.strip())
+    if m:
+        return f"{m.group(1)}."
+    m2 = re.match(r"^(\d+\.\d+)\.", kmi.strip())
+    if m2:
+        return f"{m2.group(1)}."
+    return "6.6."
+
+
 def detect_flash_partition(
     adb_bin: str,
     fastboot_bin: str,
@@ -258,6 +281,11 @@ def resolve_profile_and_device(
         matches = [p for p in profiles if p["os"].get("hos_tag", "").upper() == detected_hos_tag.upper()]
         if len(matches) == 1:
             return matches[0], codename
+        supported = ", ".join(p["id"] for p in profiles)
+        raise DeviceMismatchError(
+            f"Detected HyperOS '{detected_hos_tag}' on '{codename or 'device'}', "
+            f"but only {supported} profiles are available (pass --profile <ID> to override)."
+        )
 
     # 3. Fallback in Fastboot (where HyperOS version isn't exposed): match profiles that have boots/<codename>
     if codename:

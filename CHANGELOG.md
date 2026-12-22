@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.5 (2026-12-23)
+- **True Dynamic GKI KMI Boot Patching (`5.10` – `6.18`):** Fixed `ensure_patched_boot()`, `cmd_flash()`, `--pull-boot`, and `--patch-boot` in `core/pocoroot.py` and `patch_init_boot()` / `extract_ksud_lkm_blobs()` in `core/boot_patcher.py` so the device's actual GKI KMI (e.g. `android14-6.1`, `android13-5.15`, `android12-5.10`, `android15-6.6`, `android16-6.12`) is resolved dynamically instead of defaulting to `6.6.`, with `.kmi` cache invalidation and optional `--kmi` CLI override.
+- **Non-GKI Kernel Safety Guard:** Added `is_gki_kernel()` and `kmi_to_hint()` in `core/device_guard.py`, plus `_resolve_device_kmi()` in `core/pocoroot.py`, rejecting non-GKI kernels (`< 5.10` or missing `-androidN`) with a clear error before patching or flashing, and improving unsupported HyperOS tag diagnostics (`HOS1`/MIUI).
+- **OTA Stock Marker Accuracy Fix:** Fixed `cmd_settings()` in `core/pocoroot.py` so `.stock_rom_version` is written only when `download_stock_boot_from_release()` actually downloads the stock image.
+- **State & Universality Tests:** Added `TestUniversalPocoStateLayer` in `tests/test_pocoroot.py` (covering all GKI KMI extractions from `ksud-uapi6-arm64`, non-GKI rejection, `boot` vs `init_boot` + `.kmi` cache invalidation, `.stock_rom_version` guard, and `--auto` already-installed state) and strengthened `tools/verify_repo.py`.
+
 ## v1.0.4 (2026-12-22)
 - **Universal All-POCO Support (`HOS4` / `HOS3` / `HOS2`):** Added `profiles/HOS3/profile.json` (Android 15–16) and `profiles/HOS2/profile.json` (Android 14–15) alongside `HOS4`, with multi-Android version matching in `verify_adb()` (`core/device_guard.py`) and automatic fallback to `profiles/HOS4` defaults via `_resolve_profile_file()` (`core/pocoroot.py`).
 - **Dynamic Kernel KMI & `init_boot`/`boot` Auto-Detection:** Added `detect_kernel_kmi()` (parses `uname -r`, e.g. `android15-6.6`, `android14-6.1`, `android13-5.15`) and `detect_flash_partition()` (probes Fastboot `partition-type:init_boot` and ADB `/dev/block/by-name` + `ro.product.first_api_level`) in `core/device_guard.py`, wired into `ensure_patched_boot()`, `cmd_flash()`, `cmd_install_userspace()`, `cmd_modules()`, `cmd_settings()`, `--pull-boot`, and `--patch-boot`.

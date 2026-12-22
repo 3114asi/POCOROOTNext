@@ -125,11 +125,27 @@ def ensure_magiskboot(repo_root: Path) -> str:
     )
 
 
-def extract_ksud_lkm_blobs(ksud_bin: Path, out_dir: Path, kmi_hint: str = "6.6.") -> tuple[Path, Path]:
+def _kmi_to_hint(kmi: str) -> str:
+    """Convert GKI KMI (e.g. 'android14-6.1') to kernel vermagic prefix (e.g. '6.1.')."""
+    if "-" in kmi:
+        ver = kmi.rsplit("-", 1)[-1].strip()
+        if ver and ver[0].isdigit():
+            return ver if ver.endswith(".") else f"{ver}."
+    return "6.6."
+
+
+def extract_ksud_lkm_blobs(
+    ksud_bin: Path,
+    out_dir: Path,
+    kmi_hint: str = "6.6.",
+    kmi: str = "",
+) -> tuple[Path, Path]:
     """Extract embedded ksuinit and kernelsu.ko ELF blobs from ksud using raw-deflate scan."""
     data = ksud_bin.read_bytes()
     ksuinit_blob: bytes | None = None
-    kernelsu_ko_blob: bytes | None = None
+    fallback_ko_blob: bytes | None = None
+    exact_ko_blob: bytes | None = None
+    exact_tag = f"-{kmi}".encode() if kmi else b""
 
     i = 0x30000
     end = len(data) - 512
@@ -144,9 +160,12 @@ def extract_ksud_lkm_blobs(ksud_bin: Path, out_dir: Path, kmi_hint: str = "6.6."
                     if d2.eof:
                         if b"init.real" in full and b"/kernelsu.ko" in full and ksuinit_blob is None:
                             ksuinit_blob = full
-                        elif b"name=kernelsu\x00" in full and f"vermagic={kmi_hint}".encode() in full and kernelsu_ko_blob is None:
-                            kernelsu_ko_blob = full
-                        if ksuinit_blob and kernelsu_ko_blob:
+                        elif b"name=kernelsu\x00" in full and f"vermagic={kmi_hint}".encode() in full:
+                            if exact_tag and exact_tag in full:
+                                exact_ko_blob = full
+                            elif fallback_ko_blob is None:
+                                fallback_ko_blob = full
+                        if ksuinit_blob and (exact_ko_blob or (not exact_tag and fallback_ko_blob)):
                             break
                         i += 64
                         continue
@@ -154,6 +173,7 @@ def extract_ksud_lkm_blobs(ksud_bin: Path, out_dir: Path, kmi_hint: str = "6.6."
                 pass
         i += 1
 
+    kernelsu_ko_blob = exact_ko_blob or fallback_ko_blob
     if not ksuinit_blob:
         raise RuntimeError(f"Could not find embedded ksuinit inside {ksud_bin}")
     if not kernelsu_ko_blob:
@@ -362,10 +382,11 @@ def patch_init_boot(
     ksud_bin: Path | None = None,
     partition: str = "init_boot",
     kmi: str = "android15-6.6",
-    kmi_hint: str = "6.6.",
+    kmi_hint: str = "",
 ) -> Path:
     """Patch a stock init_boot.img (or extract from ROM folder/.tgz) with KernelSU-Next (--allow-shell)."""
     out_img.parent.mkdir(parents=True, exist_ok=True)
+    effective_hint = kmi_hint or _kmi_to_hint(kmi)
 
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -373,10 +394,10 @@ def patch_init_boot(
         local_stock = work / "stock_init_boot.img"
         shutil.copy2(stock_img, local_stock)
 
-        # Use ksud-uapi6-arm64 (33455+ with Android 17 / 6.6.118 support) + magiskboot + ksu_config
+        # Use ksud-uapi6-arm64 (33455+ with Android 17 / GKI 5.10-6.18 support) + magiskboot + ksu_config
         ksud_path = ksud_bin if (ksud_bin and ksud_bin.is_file()) else ensure_ksud(repo_root)
         magiskboot = ensure_magiskboot(repo_root)
-        ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=kmi_hint)
+        ksuinit_path, ko_path = extract_ksud_lkm_blobs(ksud_path, work, kmi_hint=effective_hint, kmi=kmi)
 
         ksu_cfg = work / "ksu_config"
         ksu_cfg.write_text("allow_shell=1 force_feature=su_compat:1,shell_su_adb_only:0 bundled=1", encoding="utf-8")
