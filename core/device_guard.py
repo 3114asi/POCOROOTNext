@@ -130,7 +130,7 @@ def get_fastboot_info(fastboot_bin: str) -> dict[str, str]:
 
     product = _parse_fastboot_var(prod_res.stderr + "\n" + prod_res.stdout, "product")
     unlocked = _parse_fastboot_var(unlock_res.stderr + "\n" + unlock_res.stdout, "unlocked")
-    slot = _parse_fastboot_var(slot_res.stderr + "\n" + slot_res.stdout, "current-slot")
+    slot = _parse_fastboot_var(slot_res.stderr + "\n" + slot_res.stdout, "current-slot").strip().lstrip("_").lower()
     return {"product": product.lower(), "unlocked": unlocked, "slot": slot}
 
 

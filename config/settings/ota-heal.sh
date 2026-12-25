@@ -9,7 +9,7 @@ STATE_DIR="/data/adb/pocoroot"
 FP_FILE="$STATE_DIR/last_rom_fingerprint"
 LOG="$STATE_DIR/ota-heal.log"
 
-mkdir -p "$STATE_DIR" 2>/dev/null
+[ -d "$STATE_DIR" ] || mkdir -p "$STATE_DIR" 2>/dev/null
 CUR_FP="$(getprop ro.build.fingerprint)"
 PREV_FP="$(cat "$FP_FILE" 2>/dev/null || echo "")"
 
@@ -39,7 +39,7 @@ settings put system use_control_panel 1 2>/dev/null || true
 cmd device_config override privacy bg_location_check_is_enabled false 2>/dev/null || true
 cmd device_config override privacy safety_center_notifications_enabled false 2>/dev/null || true
 
-# 3. Restore HMA-OSS config RW permissions, Zygisk Next sepolicy/state & KSU feature persistence
+# 3. Restore HMA-OSS config RW permissions, Zygisk Next sepolicy/state, SUSFS autoload & KSU persistence
 for f in /data/misc/hide_my_applist_*/config.json; do
   [ -f "$f" ] && chown system:system "$f" && chmod 666 "$f"
 done
@@ -51,6 +51,22 @@ if [ -d /data/adb/modules/zygisksu ]; then
   rm -f /data/adb/zygisksu/.injecting /data/adb/zygisksu/.abort_msg /data/adb/modules/zygisksu/disable
   /data/adb/ksud module enable zygisksu >/dev/null 2>&1 || true
 fi
+CUR_KMI="$(sed -n 's/.*\([0-9][0-9]*\.[0-9][0-9]*\)\.[0-9][0-9]*-android\([0-9][0-9]*\).*/android\2-\1/p' /proc/version 2>/dev/null | head -n 1)"
+[ -n "$CUR_KMI" ] || CUR_KMI="android15-6.6"
+/data/adb/ksud susfs autoload enable --kmi "$CUR_KMI" >/dev/null 2>&1 || true
 /data/adb/ksud feature save >/dev/null 2>&1 || true
+
+# 4. Re-run post-OTA hooks and verify OTA AutoPatch worker is active
+[ -x /data/adb/post-fs-data.d/zz-ib-adapt.sh ] && sh /data/adb/post-fs-data.d/zz-ib-adapt.sh >/dev/null 2>&1 || true
+if [ -x /data/adb/boot-completed.d/zz-ime-nav-bar.sh ]; then
+  sh /data/adb/boot-completed.d/zz-ime-nav-bar.sh >/dev/null 2>&1 || true
+elif [ -x /data/adb/service.d/zz-ime-nav-bar.sh ]; then
+  sh /data/adb/service.d/zz-ime-nav-bar.sh >/dev/null 2>&1 || true
+fi
+[ -x /data/adb/service.d/zz-kknd-clean.sh ] && sh /data/adb/service.d/zz-kknd-clean.sh >/dev/null 2>&1 || true
+if [ -x /data/adb/service.d/zz-ota-autopatch.sh ]; then
+  sh /data/adb/service.d/zz-ota-autopatch.sh --status >/dev/null 2>&1 || \
+    sh /data/adb/service.d/zz-ota-autopatch.sh >/dev/null 2>&1 || true
+fi
 
 printf '%s\n' "$CUR_FP" > "$FP_FILE"

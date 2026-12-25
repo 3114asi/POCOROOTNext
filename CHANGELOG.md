@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.0.6 (2026-12-26)
+- **Hardened Full + Delta OTA Auto-Patcher (`config/settings/ota-autopatch.sh`):**
+  - Added authoritative completion detection via `/data/misc/update_engine/prefs/update-completed-on-boot-id` and live logs in `/data/misc/update_engine_log/` (plus post-reboot `update_log/`), fixing missed patches when `update_engine_lazy` stays running after `Update successfully applied, waiting to reboot.`.
+  - Added `is_cleanup_only()` immunity to post-boot `CleanupPreviousUpdateAction` and removed idle `.zip` active-slot swapping (eliminating unnecessary 16 MB flash wear and unrooted windows on normal reboots).
+  - Replaced hardcoded KMI & in-place patching with fast target-slot KMI extraction from `boot<inactive>`, off-partition `ksud boot-patch -o ... --out-name out.img --allow-shell --force-feature su_compat=1 --force-feature shell_su_adb_only=0`, output sanity validation (`ANDROID!`, size, `kernelsu.ko`), and readback SHA-256 verification.
+  - Added write-ahead `SWAPPED_FLAG` ordering, `apply_aborted()` + `EXIT`-trap restore, `DONE_SIG` tracking for unchanged-hash OTAs, `next_stock_init_boot.slot` promotion (works on same-fingerprint re-installs), poisoned-stock purging, `0.25s` polling, `flock`-verified `--status`, and `--patch-now`.
+- **Host Boot Patcher Hardening (`core/boot_patcher.py`, `core/device_guard.py`, `core/pocoroot.py`):**
+  - Added pure-Python `CrAU` v2 Full & Delta `payload.bin` / OTA `.zip` extractor (`extract_boot_from_ota_payload`) with manifest SHA-256 verification and `boot` KMI detection.
+  - Added `is_ksu_patched_image()` poisoned-stock protection (in `pull_boot_from_device`, `ensure_patched_boot`, and `cmd_settings`), idempotent `patch_init_boot()` preserving `init.real`, and post-repack verification (`init != init.real`, `kernelsu.ko`, exact size, `ANDROID!`).
+  - Removed wrong-ROM `onyx-os4*` fallback when `rom_version` is known (`allow_major_fallback=False`), fixed `android13-5.15` vs `android14-5.15` KMI disambiguation in `extract_ksud_lkm_blobs()`, and normalized `current-slot: _b` -> `b` in Fastboot.
+  - Updated `config/settings/ota-heal.sh` to refresh `ksud susfs autoload enable --kmi` dynamically, invoke `zz-ime-nav-bar.sh` from either `boot-completed.d` or `service.d`, and verify `zz-ota-autopatch.sh` is running.
+- **Verification (`tests/test_pocoroot.py`, `tools/verify_repo.py`):** Added `TestOtaAutopatchDaemon` (11 scenarios incl. legacy `boot`-only POCO devices) and `TestBootPatcherOtaHardening` (KMI disambiguation, wrong-ROM rejection, poisoned-stock guard, Full/Delta `CrAU` v2 payload tests, `_b` slot normalization, and real `magiskboot`+`ksud` idempotent repatch).
+
 ## v1.0.5 (2026-12-23)
 - **True Dynamic GKI KMI Boot Patching (`5.10` – `6.18`):** Fixed `ensure_patched_boot()`, `cmd_flash()`, `--pull-boot`, and `--patch-boot` in `core/pocoroot.py` and `patch_init_boot()` / `extract_ksud_lkm_blobs()` in `core/boot_patcher.py` so the device's actual GKI KMI (e.g. `android14-6.1`, `android13-5.15`, `android12-5.10`, `android15-6.6`, `android16-6.12`) is resolved dynamically instead of defaulting to `6.6.`, with `.kmi` cache invalidation and optional `--kmi` CLI override.
 - **Non-GKI Kernel Safety Guard:** Added `is_gki_kernel()` and `kmi_to_hint()` in `core/device_guard.py`, plus `_resolve_device_kmi()` in `core/pocoroot.py`, rejecting non-GKI kernels (`< 5.10` or missing `-androidN`) with a clear error before patching or flashing, and improving unsupported HyperOS tag diagnostics (`HOS1`/MIUI).

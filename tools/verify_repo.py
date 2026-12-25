@@ -31,6 +31,11 @@ def main() -> int:
     # 4. Verify boot_patcher embeds allow_shell=1 & su_compat:1 and pocoroot passes dynamic kmi
     bp_text = (REPO_ROOT / "core" / "boot_patcher.py").read_text(encoding="utf-8")
     assert "allow_shell=1" in bp_text and "su_compat:1" in bp_text, "Missing allow_shell/su_compat in boot_patcher.py"
+    for sym in ("is_ksu_patched_image", "extract_boot_from_ota_payload", "exists init.real"):
+        assert sym in bp_text, f"Missing '{sym}' hardening in boot_patcher.py"
+    ota_sh = (REPO_ROOT / "config" / "settings" / "ota-autopatch.sh").read_text(encoding="utf-8")
+    for token in ("flock", "update-completed-on-boot-id", "is_cleanup_only", "detect_target_kmi", "su_compat=1", "--out-name out.img", "SWAPPED_FLAG"):
+        assert token in ota_sh, f"Missing '{token}' in config/settings/ota-autopatch.sh"
     dg_text = (REPO_ROOT / "core" / "device_guard.py").read_text(encoding="utf-8")
     assert "is_gki_kernel" in dg_text, "Missing is_gki_kernel guard in device_guard.py"
     pr_text = (REPO_ROOT / "core" / "pocoroot.py").read_text(encoding="utf-8")

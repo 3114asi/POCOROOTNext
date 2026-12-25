@@ -736,7 +736,7 @@ class TestUniversalPocoStateLayer(unittest.TestCase):
                 out.write_bytes(b"PATCHED")
                 return out
 
-            def fake_dl(codename: str, rom_ver: str, hos_tag: str, out_img: Path, partition: str = "init_boot") -> Path:
+            def fake_dl(codename: str, rom_ver: str, hos_tag: str, out_img: Path, partition: str = "init_boot", **_kw: object) -> Path:
                 out_img.parent.mkdir(parents=True, exist_ok=True)
                 out_img.write_bytes(b"STOCK")
                 return out_img
@@ -806,6 +806,633 @@ class TestUniversalPocoStateLayer(unittest.TestCase):
             self.assertEqual(rc, 0)
             m_check.assert_called_once()
             m_flash.assert_not_called()
+
+
+class TestBootPatcherOtaHardening(unittest.TestCase):
+    @staticmethod
+    def _enc_varint(val: int) -> bytes:
+        out = bytearray()
+        while True:
+            b = val & 0x7F
+            val >>= 7
+            if val:
+                out.append(b | 0x80)
+            else:
+                out.append(b)
+                return bytes(out)
+
+    @classmethod
+    def _pb_varint(cls, field: int, val: int) -> bytes:
+        return cls._enc_varint((field << 3) | 0) + cls._enc_varint(val)
+
+    @classmethod
+    def _pb_bytes(cls, field: int, data: bytes) -> bytes:
+        return cls._enc_varint((field << 3) | 2) + cls._enc_varint(len(data)) + data
+
+    @classmethod
+    def _build_payload_zip(
+        cls,
+        zip_path: Path,
+        partitions: list[tuple[str, int, bytes, bytes, list[bytes]]],
+        blobs: bytes,
+        block_size: int = 4096,
+    ) -> None:
+        import struct
+
+        manifest = cls._pb_varint(3, block_size)
+        for name, new_size, new_hash, old_hash, ops in partitions:
+            pmsg = cls._pb_bytes(1, name.encode("utf-8"))
+            if old_hash:
+                pmsg += cls._pb_bytes(6, cls._pb_varint(1, new_size) + cls._pb_bytes(2, old_hash))
+            pmsg += cls._pb_bytes(7, cls._pb_varint(1, new_size) + cls._pb_bytes(2, new_hash))
+            for op in ops:
+                pmsg += cls._pb_bytes(8, op)
+            manifest += cls._pb_bytes(13, pmsg)
+        header = b"CrAU" + struct.pack(">QQI", 2, len(manifest), 0)
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+            zf.writestr("payload.bin", header + manifest + blobs)
+
+    @classmethod
+    def _build_op(
+        cls,
+        op_type: int,
+        dst_extents: list[tuple[int, int]],
+        data_offset: int = 0,
+        data_length: int = 0,
+        src_extents: list[tuple[int, int]] | None = None,
+    ) -> bytes:
+        msg = cls._pb_varint(1, op_type)
+        if data_length:
+            msg += cls._pb_varint(2, data_offset) + cls._pb_varint(3, data_length)
+        for sb, nb in src_extents or []:
+            msg += cls._pb_bytes(4, cls._pb_varint(1, sb) + cls._pb_varint(2, nb))
+        for sb, nb in dst_extents:
+            msg += cls._pb_bytes(6, cls._pb_varint(1, sb) + cls._pb_varint(2, nb))
+        return msg
+
+    def test_extract_ksud_disambiguates_android13_vs_android14_5_15(self) -> None:
+        def raw_deflate(raw: bytes) -> bytes:
+            c = zlib.compressobj(level=6, wbits=-15)
+            return c.compress(raw) + c.flush()
+
+        fake_ksuinit = b"\x7fELF" + b"\x00" * 64 + b"init.real /kernelsu.ko"
+        ko_a13 = b"\x7fELF" + b"\x00" * 64 + b"name=kernelsu\x00 vermagic=5.15.202-android13-5.15.202_r00-dirty SMP\x00"
+        ko_a14 = b"\x7fELF" + b"\x00" * 64 + b"name=kernelsu\x00 vermagic=5.15.202-dirty SMP\x00"
+        blob = b"\x00" * 0x30010 + raw_deflate(fake_ksuinit) + b"\x00" * 80 + raw_deflate(ko_a13) + b"\x00" * 80 + raw_deflate(ko_a14) + b"\x00" * 600
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ksud_bin = Path(tmp) / "ksud"
+            ksud_bin.write_bytes(blob)
+            _, ko13 = boot_patcher.extract_ksud_lkm_blobs(ksud_bin, Path(tmp), kmi_hint="5.15.", kmi="android13-5.15")
+            ko13_bytes = ko13.read_bytes()
+            _, ko14 = boot_patcher.extract_ksud_lkm_blobs(ksud_bin, Path(tmp), kmi_hint="5.15.", kmi="android14-5.15")
+            ko14_bytes = ko14.read_bytes()
+            self.assertIn(b"android13", ko13_bytes)
+            self.assertNotIn(b"android13", ko14_bytes)
+
+        real_ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
+        if real_ksud.is_file():
+            with tempfile.TemporaryDirectory() as tmp:
+                _, r13 = boot_patcher.extract_ksud_lkm_blobs(real_ksud, Path(tmp), kmi_hint="5.15.", kmi="android13-5.15")
+                r13_bytes = r13.read_bytes()
+                _, r14 = boot_patcher.extract_ksud_lkm_blobs(real_ksud, Path(tmp), kmi_hint="5.15.", kmi="android14-5.15")
+                r14_bytes = r14.read_bytes()
+                self.assertIn(b"android13", r13_bytes)
+                self.assertNotIn(b"android13", r14_bytes)
+                self.assertNotEqual(r13_bytes, r14_bytes)
+
+    def test_download_stock_boot_rejects_wrong_rom_version(self) -> None:
+        release = {
+            "assets": [
+                {"name": "onyx-OS4.0.2.0.XOLMIXM-init_boot.img", "size": 8388608, "browser_download_url": "https://example.com/old.img"},
+            ]
+        }
+
+        class FakeResp:
+            def read(self) -> bytes:
+                return json.dumps(release).encode("utf-8")
+
+            def __enter__(self) -> FakeResp:
+                return self
+
+            def __exit__(self, *_args: object) -> None:
+                pass
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch("urllib.request.urlopen", return_value=FakeResp()), \
+             mock.patch.object(boot_patcher, "download_with_progress") as m_dl:
+            out = Path(tmp) / "stock_init_boot.img"
+            res = boot_patcher.download_stock_boot_from_release(
+                "onyx", "OS4.0.5.0.XOLMIXM", "HOS4", out, partition="init_boot", allow_major_fallback=False,
+            )
+            self.assertIsNone(res)
+            m_dl.assert_not_called()
+
+    def test_pull_boot_prefers_staged_stock_and_rejects_patched_partition(self) -> None:
+        clean_stock = b"ANDROID!CLEAN_STOCK" + b"\x00" * 4077
+        patched_img = b"ANDROID!PATCHED_kernelsu.ko" + b"\x00" * 4069
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "stock.img"
+
+            def fake_pull_clean(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+                if len(cmd) >= 4 and cmd[1] == "pull":
+                    Path(cmd[3]).write_bytes(clean_stock)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with mock.patch.object(boot_patcher, "adb_shell", side_effect=[
+                "uid=2000(shell)",
+                "uid=0(root)",
+                "fp1",
+                "fp1",
+                "OK",
+                "",
+            ]), mock.patch.object(boot_patcher, "run_cmd", side_effect=fake_pull_clean):
+                got = boot_patcher.pull_boot_from_device("adb", out, partition="init_boot")
+                self.assertEqual(got.read_bytes(), clean_stock)
+
+            def fake_pull_patched(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+                if len(cmd) >= 4 and cmd[1] == "pull":
+                    Path(cmd[3]).write_bytes(patched_img)
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with mock.patch.object(boot_patcher, "adb_shell", side_effect=[
+                "uid=2000(shell)",
+                "uid=0(root)",
+                "fp1",
+                "",
+                "_b",
+                "/dev/block/by-name/init_boot_b",
+                "",
+                "",
+            ]), mock.patch.object(boot_patcher, "run_cmd", side_effect=fake_pull_patched):
+                with self.assertRaises(RuntimeError) as ctx:
+                    boot_patcher.pull_boot_from_device("adb", out, partition="init_boot")
+                self.assertIn("already patched", str(ctx.exception))
+
+    def test_extract_boot_from_full_and_delta_ota_payload_zip(self) -> None:
+        import bz2
+        import hashlib
+        import lzma
+
+        bs = 4096
+        img = b"ANDROID!INIT" + b"A" * (bs - 12) + b"B" * bs + b"C" * bs + b"\x00" * bs
+        img_hash = hashlib.sha256(img).digest()
+        b0 = img[0:bs]
+        b1 = bz2.compress(img[bs : 2 * bs])
+        b2 = lzma.compress(img[2 * bs : 3 * bs])
+        boot_chunk = b"ANDROID!BOOT\0Linux version 6.12.76-android16-2-gabc #1 SMP\0"
+        boot_chunk += b"\x00" * (bs - len(boot_chunk))
+        blobs = b0 + b1 + b2 + boot_chunk
+        ops = [
+            self._build_op(0, [(0, 1)], 0, len(b0)),
+            self._build_op(1, [(1, 1)], len(b0), len(b1)),
+            self._build_op(8, [(2, 1)], len(b0) + len(b1), len(b2)),
+            self._build_op(6, [(3, 1)]),
+        ]
+        boot_ops = [self._build_op(0, [(0, 1)], len(b0) + len(b1) + len(b2), len(boot_chunk))]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            full_zip = td / "full.zip"
+            self._build_payload_zip(
+                full_zip,
+                [
+                    ("init_boot", len(img), img_hash, b"", ops),
+                    ("boot", len(boot_chunk), hashlib.sha256(boot_chunk).digest(), b"", boot_ops),
+                ],
+                blobs,
+            )
+            out_full, kmi = boot_patcher.extract_boot_from_ota_payload(full_zip, "init_boot", td / "out_full.img")
+            self.assertEqual(out_full.read_bytes(), img)
+            self.assertEqual(kmi, "android16-6.12")
+
+            # Delta SOURCE_COPY + REPLACE
+            base_path = td / "base.img"
+            base_path.write_bytes(img)
+            delta_blob = img[bs : 2 * bs]
+            delta_ops = [
+                self._build_op(4, [(0, 1)], src_extents=[(0, 1)]),
+                self._build_op(0, [(1, 1)], 0, len(delta_blob)),
+                self._build_op(4, [(2, 2)], src_extents=[(2, 2)]),
+            ]
+            delta_zip = td / "delta.zip"
+            self._build_payload_zip(
+                delta_zip,
+                [("init_boot", len(img), img_hash, img_hash, delta_ops)],
+                delta_blob,
+            )
+            out_delta, _ = boot_patcher.extract_boot_from_ota_payload(
+                delta_zip, "init_boot", td / "out_delta.img", base_stock=base_path,
+            )
+            self.assertEqual(out_delta.read_bytes(), img)
+
+            # Tampered hash must raise RuntimeError
+            bad_zip = td / "bad.zip"
+            self._build_payload_zip(bad_zip, [("init_boot", len(img), b"\xaa" * 32, b"", ops)], blobs)
+            with self.assertRaises(RuntimeError) as ctx:
+                boot_patcher.extract_boot_from_ota_payload(bad_zip, "init_boot", td / "bad.img")
+            self.assertIn("SHA-256", str(ctx.exception))
+
+    def test_fastboot_underscore_slot_normalization(self) -> None:
+        with mock.patch.object(device_guard, "run_cmd", side_effect=[
+            subprocess.CompletedProcess(["fastboot"], 0, stdout="", stderr="product: onyx\n"),
+            subprocess.CompletedProcess(["fastboot"], 0, stdout="", stderr="unlocked: yes\n"),
+            subprocess.CompletedProcess(["fastboot"], 0, stdout="", stderr="current-slot: _b\n"),
+        ]):
+            info = device_guard.get_fastboot_info("fastboot")
+            self.assertEqual(info["slot"], "b")
+
+    def test_real_magiskboot_and_ksud_idempotent_patch_and_kmi(self) -> None:
+        import struct
+
+        mb = REPO_ROOT / "tools" / "magiskboot"
+        ksud = REPO_ROOT / "userspace" / "ksud-uapi6-arm64"
+        if not (mb.is_file() and ksud.is_file()):
+            self.skipTest("requires local tools/magiskboot and userspace/ksud-uapi6-arm64")
+
+        def _cpio_entry(name: str, data: bytes, mode: int) -> bytes:
+            name_b = name.encode("utf-8") + b"\x00"
+            hdr = (
+                f"070701{1:08x}{mode:08x}{0:08x}{0:08x}{1:08x}{0:08x}"
+                f"{len(data):08x}{0:08x}{0:08x}{0:08x}{0:08x}{len(name_b):08x}{0:08x}"
+            ).encode("ascii")
+            rec = hdr + name_b
+            rec += b"\x00" * ((4 - len(rec) % 4) % 4)
+            rec += data
+            rec += b"\x00" * ((4 - len(rec) % 4) % 4)
+            return rec
+
+        orig_init = b"\x7fELF\x02\x01\x01\x00ORIG_STOCK_INIT_PAYLOAD" + b"\x00" * 64
+        ramdisk = _cpio_entry("init", orig_init, 0o100755) + _cpio_entry("TRAILER!!!", b"", 0)
+        # Android boot image v4 header (1580 bytes, padded to 4096 page)
+        hdr = bytearray(4096)
+        hdr[0:8] = b"ANDROID!"
+        struct.pack_into("<IIIII", hdr, 8, 0, len(ramdisk), 0, 1580, 0)
+        struct.pack_into("<I", hdr, 40, 4)  # header_version = 4
+        rd_pad = ramdisk + b"\x00" * ((4096 - len(ramdisk) % 4096) % 4096)
+        raw_img = bytes(hdr) + rd_pad
+        raw_img += b"\x00" * (2 * 1024 * 1024 - len(raw_img))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            stock_img = td / "stock_init_boot.img"
+            stock_img.write_bytes(raw_img)
+            self.assertFalse(boot_patcher.is_ksu_patched_image(stock_img, str(mb)))
+
+            p1 = td / "patched1.img"
+            boot_patcher.patch_init_boot(stock_img, p1, REPO_ROOT, ksud_bin=ksud, kmi="android15-6.6")
+            self.assertTrue(boot_patcher.is_ksu_patched_image(p1, str(mb)))
+            self.assertEqual(p1.stat().st_size, stock_img.stat().st_size)
+
+            # Re-patching an already-patched image must preserve original init.real!
+            p2 = td / "patched2.img"
+            boot_patcher.patch_init_boot(p1, p2, REPO_ROOT, ksud_bin=ksud, kmi="android16-6.12")
+            vdir = td / "verify_p2"
+            vdir.mkdir()
+            subprocess.run([str(mb), "unpack", str(p2)], cwd=vdir, check=True, capture_output=True)
+            subprocess.run([str(mb), "cpio", "ramdisk.cpio", "extract init.real init_real.bin"], cwd=vdir, check=True, capture_output=True)
+            subprocess.run([str(mb), "cpio", "ramdisk.cpio", "extract kernelsu.ko ko.bin"], cwd=vdir, check=True, capture_output=True)
+            self.assertEqual((vdir / "init_real.bin").read_bytes(), orig_init)
+            self.assertIn(b"vermagic=6.12.", (vdir / "ko.bin").read_bytes())
+
+
+class TestOtaAutopatchDaemon(unittest.TestCase):
+    def test_all_11_full_delta_and_legacy_boot_scenarios(self) -> None:
+        import shutil
+        import time
+
+        flock_bin = shutil.which("flock")
+        if not flock_bin:
+            self.skipTest("flock not installed")
+        bb_bin = shutil.which("busybox") or ""
+        shell_cmd = [bb_bin, "sh"] if bb_bin else ["sh"]
+
+        src_script = (REPO_ROOT / "config" / "settings" / "ota-autopatch.sh").read_text(encoding="utf-8")
+
+        with tempfile.TemporaryDirectory(prefix="pocoroot_ota_") as tmp:
+            td = Path(tmp)
+            p_dir = td / "pocoroot"
+            svc_dir = td / "service.d"
+            ue_log = td / "ue_log"
+            (ue_log / "update_log").mkdir(parents=True)
+            ue_prefs = td / "ue_prefs"
+            dl_rom = td / "downloaded_rom"
+            for d in (p_dir, svc_dir, ue_prefs, dl_rom):
+                d.mkdir(parents=True, exist_ok=True)
+
+            script = svc_dir / "zz-ota-autopatch.sh"
+            patched = (
+                src_script
+                .replace("/data/adb/pocoroot", str(p_dir))
+                .replace("/data/adb/service.d/zz-ota-autopatch.sh", str(script))
+                .replace("/data/adb/ksud", str(td / "ksud"))
+                .replace("/data/adb/ksu/bin/busybox", bb_bin or "/nonexistent/busybox")
+                .replace("/dev/block/by-name", str(td))
+                .replace("/dev/pocoroot-ota-watch.health", str(td / "ota.health"))
+                .replace("/data/misc/update_engine_log", str(ue_log))
+                .replace("/data/misc/update_engine/prefs", str(ue_prefs))
+                .replace("/proc/sys/kernel/random/boot_id", str(td / "boot_id"))
+                .replace("/proc/stat", str(td / "proc_stat"))
+                .replace("/system/bin/flock", flock_bin)
+                .replace("sleep 0.25", "sleep 0.05")
+            )
+            script.write_text(patched, encoding="utf-8")
+            script.chmod(0o755)
+
+            getprop = td / "getprop"
+            getprop.write_text(
+                f"""#!/bin/sh
+case "$1" in
+  ro.boot.slot_suffix) cat "{td}/cur_slot" ;;
+  ro.build.fingerprint) cat "{td}/cur_fp" ;;
+  init.svc.update_engine_lazy) cat "{td}/engine" ;;
+  init.svc.update_engine_resident) echo stopped ;;
+  sys.powerctl) echo "" ;;
+esac
+""",
+                encoding="utf-8",
+            )
+            getprop.chmod(0o755)
+
+            ksud = td / "ksud"
+            ksud.write_text(
+                f"""#!/bin/sh
+in_img=""
+out_dir="."
+out_name="out.img"
+kmi=""
+feat=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    boot-patch) shift ;;
+    -b|--boot) in_img="$2"; shift 2 ;;
+    -o|--out) out_dir="$2"; shift 2 ;;
+    --out-name) out_name="$2"; shift 2 ;;
+    --kmi) kmi="$2"; shift 2 ;;
+    --force-feature) feat="${{feat}}${{2}};"; shift 2 ;;
+    --allow-shell) shift ;;
+    *) shift ;;
+  esac
+done
+printf 'kmi=%s feat=%s\\n' "$kmi" "$feat" >> "{td}/calls"
+[ -e "{td}/fail" ] && exit 1
+if [ -e "{td}/noop" ]; then cp "$in_img" "$out_dir/$out_name"; exit 0; fi
+if [ -e "{td}/corrupt" ]; then
+  printf 'CORRUPT!' > "$out_dir/$out_name"
+  dd if=/dev/zero bs=1 count=4088 >> "$out_dir/$out_name" 2>/dev/null
+  exit 0
+fi
+in_sz=$(stat -c %s "$in_img")
+printf 'ANDROID!PATCHED_%s_kernelsu.ko_' "$kmi" > "$out_dir/$out_name"
+hsz=$(stat -c %s "$out_dir/$out_name")
+dd if="$in_img" bs=1 skip="$hsz" count=$((in_sz - hsz)) 2>/dev/null >> "$out_dir/$out_name"
+exit 0
+""",
+                encoding="utf-8",
+            )
+            ksud.chmod(0o755)
+
+            env = dict(**__import__("os").environ)
+            env["PATH"] = f"{td}:{env.get('PATH', '')}"
+
+            def make_img(path: Path, tag: str) -> None:
+                data = f"ANDROID!{tag}".encode("utf-8")
+                data += b"\x00" * (4096 - len(data))
+                tmp_p = path.with_name(f"{path.name}.mktmp")
+                tmp_p.write_bytes(data)
+                tmp_p.replace(path)
+
+            def make_boot(path: Path, kver: str) -> None:
+                data = f"ANDROID!BOOT\0Linux version {kver} (kleaf@host) #1 SMP\0".encode("utf-8")
+                data += b"\x00" * (8192 - len(data))
+                tmp_p = path.with_name(f"{path.name}.mktmp")
+                tmp_p.write_bytes(data)
+                tmp_p.replace(path)
+
+            health_f = td / "ota.health"
+            calls_f = td / "calls"
+
+            def await_health(state: str) -> None:
+                for _ in range(80):
+                    if health_f.is_file() and health_f.read_text(encoding="utf-8").strip().endswith(f" {state}"):
+                        return
+                    time.sleep(0.05)
+                self.fail(f"Timeout waiting for health={state}, got={health_f.read_text() if health_f.exists() else None}")
+
+            def await_calls(n: int) -> None:
+                for _ in range(80):
+                    if calls_f.is_file() and len(calls_f.read_text(encoding="utf-8").splitlines()) >= n:
+                        return
+                    time.sleep(0.05)
+                got = len(calls_f.read_text().splitlines()) if calls_f.exists() else 0
+                self.fail(f"Timeout waiting for {n} ksud calls (got {got})")
+
+            (td / "cur_slot").write_text("_b\n", encoding="utf-8")
+            (td / "cur_fp").write_text("fp1\n", encoding="utf-8")
+            (td / "engine").write_text("stopped\n", encoding="utf-8")
+            (td / "boot_id").write_text("boot-aaaa-1111\n", encoding="utf-8")
+            (td / "proc_stat").write_text(f"btime {int(time.time()) - 30}\n", encoding="utf-8")
+            make_img(td / "init_boot_a", "STOCK_A_V1")
+            make_img(td / "init_boot_b", "PATCHED_B_V1_kernelsu.ko")
+            make_boot(td / "boot_a", "6.6.118-android15-8-g0908354dac1b-4k")
+            make_boot(td / "boot_b", "6.6.118-android15-8-g0908354dac1b-4k")
+            make_img(p_dir / "stock_init_boot.img", "STOCK_B_V1")
+            (p_dir / "stock_init_boot.fp").write_text("fp1\n", encoding="utf-8")
+            (p_dir / "ota_autopatch.pid").write_text("999999\n", encoding="utf-8")
+
+            # 1. Stale PID rejected, worker acquires flock and reports ok
+            self.assertNotEqual(subprocess.run([*shell_cmd, str(script), "--status"], env=env, capture_output=True).returncode, 0)
+            proc = subprocess.Popen([*shell_cmd, str(script), "--worker"], env=env)
+            try:
+                await_health("ok")
+                self.assertEqual(subprocess.run([*shell_cmd, str(script), "--status"], env=env, capture_output=True).returncode, 0)
+                # Duplicate worker exits cleanly
+                self.assertEqual(subprocess.run([*shell_cmd, str(script), "--worker"], env=env, timeout=3).returncode, 0)
+
+                # 2. CleanupPreviousUpdateAction never swaps active slot
+                (ue_log / "update_engine.20261226-000001").write_text(
+                    "Scheduling CleanupPreviousUpdateAction.\nCleanupSuccessfulUpdate()\n", encoding="utf-8",
+                )
+                (td / "engine").write_text("running\n", encoding="utf-8")
+                time.sleep(0.25)
+                self.assertFalse((p_dir / "swapped_active_to_stock_b").exists())
+                self.assertIn(b"PATCHED_B_V1_kernelsu.ko", (td / "init_boot_b").read_bytes())
+                (td / "engine").write_text("stopped\n", encoding="utf-8")
+                (ue_log / "update_engine.20261226-000001").unlink()
+                await_health("ok")
+
+                # 3. Idle stale ZIP never swaps active slot
+                (dl_rom / "stale.zip").write_bytes(b"zip")
+                time.sleep(0.2)
+                self.assertFalse((p_dir / "swapped_active_to_stock_b").exists())
+                (dl_rom / "stale.zip").unlink()
+
+                # 4. Standard Full/Delta OTA (engine stops)
+                (ue_log / "update_engine.20261226-000002").write_text(
+                    "Starting a new update fd://16\nActionProcessor: starting DownloadAction\n", encoding="utf-8",
+                )
+                (td / "engine").write_text("running\n", encoding="utf-8")
+                await_health("waiting")
+                self.assertTrue((p_dir / "swapped_active_to_stock_b").exists())
+                self.assertEqual((td / "init_boot_b").read_bytes(), (p_dir / "stock_init_boot.img").read_bytes())
+                make_img(td / "init_boot_a", "STOCK_A_V2")
+                (td / "engine").write_text("stopped\n", encoding="utf-8")
+                await_calls(1)
+                await_health("ok")
+                self.assertIn("kmi=android15-6.6", calls_f.read_text(encoding="utf-8"))
+                self.assertIn(b"kernelsu.ko", (td / "init_boot_a").read_bytes())
+                self.assertIn(b"STOCK_A_V2", (p_dir / "next_stock_init_boot.img").read_bytes())
+                self.assertEqual((p_dir / "next_stock_init_boot.slot").read_text(encoding="utf-8").strip(), "_a")
+                self.assertFalse((p_dir / "swapped_active_to_stock_b").exists())
+
+                # 5. Live ue_log/ + boot_id while update_engine_lazy stays running
+                (ue_log / "update_engine.20261226-000003").write_text(
+                    "Starting a new update fd://16\nActionProcessor: starting DownloadAction\n", encoding="utf-8",
+                )
+                (td / "engine").write_text("running\n", encoding="utf-8")
+                await_health("waiting")
+                make_img(td / "init_boot_a", "STOCK_A_V3")
+                (ue_prefs / "update-completed-on-boot-id").write_text("boot-aaaa-1111\n", encoding="utf-8")
+                with (ue_log / "update_engine.20261226-000003").open("a", encoding="utf-8") as f:
+                    f.write("ActionProcessor: finished last action PostinstallRunnerAction with code ErrorCode::kSuccess\n")
+                    f.write("Update successfully applied, waiting to reboot.\n")
+                await_calls(2)
+                await_health("ok")
+                self.assertFalse((p_dir / "swapped_active_to_stock_b").exists())
+                # Appending teardown lines must not trigger a duplicate patch
+                with (ue_log / "update_engine.20261226-000003").open("a", encoding="utf-8") as f:
+                    f.write("UnmapAllPartitions done\n")
+                time.sleep(0.2)
+                self.assertEqual(len(calls_f.read_text(encoding="utf-8").splitlines()), 2)
+                (ue_prefs / "update-completed-on-boot-id").unlink()
+                (td / "engine").write_text("stopped\n", encoding="utf-8")
+
+                # 6. Dynamic KMI upgrade on target boot_a (android16-6.12)
+                make_boot(td / "boot_a", "6.12.76-android16-2-gabcdef-4k")
+                make_img(td / "init_boot_a", "STOCK_A_A16")
+                await_calls(3)
+                await_health("ok")
+                self.assertIn("kmi=android16-6.12", calls_f.read_text(encoding="utf-8").splitlines()[-1])
+
+                # 7. Aborted OTA restores active slot immediately while engine running
+                (ue_log / "update_engine.20261226-000004").write_text(
+                    "Starting a new update fd://16\nActionProcessor: starting DownloadAction\n", encoding="utf-8",
+                )
+                (td / "engine").write_text("running\n", encoding="utf-8")
+                await_health("waiting")
+                self.assertTrue((p_dir / "swapped_active_to_stock_b").exists())
+                with (ue_log / "update_engine.20261226-000004").open("a", encoding="utf-8") as f:
+                    f.write("ActionProcessor: finished last action DownloadAction with code ErrorCode::kDownloadTransferError\n")
+                    f.write("Aborting processing due to failure\n")
+                await_health("ok")
+                self.assertFalse((p_dir / "swapped_active_to_stock_b").exists())
+                (td / "engine").write_text("stopped\n", encoding="utf-8")
+
+                # 8. Failure, corrupt, noop rejection + --patch-now recovery
+                (td / "fail").write_text("1", encoding="utf-8")
+                make_img(td / "init_boot_a", "STOCK_A_FAIL")
+                orig_sha = __import__("hashlib").sha256((td / "init_boot_a").read_bytes()).hexdigest()
+                await_calls(4)
+                await_health("error")
+                self.assertEqual(__import__("hashlib").sha256((td / "init_boot_a").read_bytes()).hexdigest(), orig_sha)
+                (td / "fail").unlink()
+
+                (td / "corrupt").write_text("1", encoding="utf-8")
+                make_img(td / "init_boot_a", "STOCK_A_CORRUPT")
+                await_calls(5)
+                await_health("error")
+                (td / "corrupt").unlink()
+
+                (td / "noop").write_text("1", encoding="utf-8")
+                make_img(td / "init_boot_a", "STOCK_A_NOOP")
+                await_calls(6)
+                await_health("error")
+                (td / "noop").unlink()
+
+                pn = subprocess.run([*shell_cmd, str(script), "--patch-now"], env=env, text=True, capture_output=True)
+                self.assertEqual(pn.returncode, 0, pn.stdout + pn.stderr)
+                self.assertTrue(pn.stdout.startswith("OK patched "))
+                await_health("ok")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+            # 9. Unchanged-hash OTA patched once (after restart with baseline matching stock)
+            make_img(td / "init_boot_a", "SAME_HASH_STOCK")
+            same_sha = __import__("hashlib").sha256((td / "init_boot_a").read_bytes()).hexdigest()
+            (p_dir / "ota_autopatch.state").write_text(f"_a {same_sha} ok - -\n", encoding="utf-8")
+            (ue_log / "update_engine.20261226-000004").unlink()
+            (ue_log / "update_engine.20261226-000003").unlink()
+            proc = subprocess.Popen([*shell_cmd, str(script), "--worker"], env=env)
+            try:
+                await_health("ok")
+                before = len(calls_f.read_text(encoding="utf-8").splitlines())
+                (ue_log / "update_engine.20261226-000005").write_text(
+                    "Starting a new update fd://16\nUpdate successfully applied, waiting to reboot.\n", encoding="utf-8",
+                )
+                (ue_prefs / "update-completed-on-boot-id").write_text("boot-aaaa-1111\n", encoding="utf-8")
+                health_f.unlink(missing_ok=True)
+                (td / "engine").write_text("running\n", encoding="utf-8")
+                await_calls(before + 1)
+                await_health("ok")
+                self.assertIn(b"kernelsu.ko", (td / "init_boot_a").read_bytes())
+                (ue_prefs / "update-completed-on-boot-id").unlink()
+                (td / "engine").write_text("stopped\n", encoding="utf-8")
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+            # 10. Same-fp .slot promotion, crash recovery & poisoned stock purge
+            (td / "cur_slot").write_text("_a\n", encoding="utf-8")
+            (td / "cur_fp").write_text("fp1\n", encoding="utf-8")
+            make_img(td / "init_boot_a", "STOCK_A_AFTER_CRASH")
+            make_img(p_dir / "next_stock_init_boot.img", "PROMOTED_FOR_SAME_FP")
+            (p_dir / "next_stock_init_boot.slot").write_text("_a\n", encoding="utf-8")
+            make_img(p_dir / "patched_init_boot_a.img", "RECOVERED_A_kernelsu.ko")
+            (p_dir / "swapped_active_to_stock_a").write_text("deadbeef\n", encoding="utf-8")
+            for f in ue_log.glob("update_engine.*"):
+                f.unlink()
+            proc = subprocess.Popen([*shell_cmd, str(script), "--worker"], env=env)
+            try:
+                await_health("ok")
+                self.assertIn(b"PROMOTED_FOR_SAME_FP", (p_dir / "stock_init_boot.img").read_bytes())
+                self.assertFalse((p_dir / "swapped_active_to_stock_a").exists())
+                self.assertIn(b"RECOVERED_A_kernelsu.ko", (td / "init_boot_a").read_bytes())
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+            make_img(p_dir / "stock_init_boot.img", "POISONED_kernelsu.ko")
+            proc = subprocess.Popen([*shell_cmd, str(script), "--worker"], env=env)
+            try:
+                await_health("ok")
+                self.assertFalse((p_dir / "stock_init_boot.img").exists())
+                self.assertFalse((p_dir / "stock_init_boot.fp").exists())
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
+
+            # 11. Legacy boot-only POCO device (no init_boot_a/b partitions)
+            (td / "init_boot_a").unlink()
+            (td / "init_boot_b").unlink()
+            (td / "cur_slot").write_text("_b\n", encoding="utf-8")
+            make_boot(td / "boot_a", "6.1.75-android14-11-g1234")
+            make_boot(td / "boot_b", "6.1.75-android14-11-g1234")
+            (p_dir / "ota_autopatch.state").unlink(missing_ok=True)
+            proc = subprocess.Popen([*shell_cmd, str(script), "--worker"], env=env)
+            try:
+                await_health("ok")
+                before = len(calls_f.read_text(encoding="utf-8").splitlines())
+                health_f.unlink(missing_ok=True)
+                make_boot(td / "boot_a", "6.1.80-android14-11-g5678")
+                await_calls(before + 1)
+                await_health("ok")
+                self.assertIn("kmi=android14-6.1", calls_f.read_text(encoding="utf-8").splitlines()[-1])
+                self.assertIn(b"PATCHED_android14-6.1_kernelsu.ko", (td / "boot_a").read_bytes())
+            finally:
+                proc.terminate()
+                proc.wait(timeout=5)
 
 
 if __name__ == "__main__":

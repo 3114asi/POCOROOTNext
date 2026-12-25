@@ -33,6 +33,8 @@ from adb_fastboot import (  # noqa: E402
 from boot_patcher import (  # noqa: E402
     download_stock_boot_from_release,
     ensure_ksud,
+    has_boot_magic,
+    is_ksu_patched_image,
     patch_init_boot,
     pull_boot_from_device,
 )
@@ -195,9 +197,15 @@ def ensure_patched_boot(
     log(T("auto_pull_patch"))
     # 1. Try pulling stock init_boot/boot directly from the connected phone (ADB with root or custom recovery)
     stock_out = boot_dir / f"stock_{partition}.img"
+    try:
+        mb_bin: str | None = find_tool("magiskboot", REPO_ROOT)
+    except Exception:
+        mb_bin = None
+    if stock_out.is_file() and is_ksu_patched_image(stock_out, mb_bin):
+        stock_out.unlink(missing_ok=True)
     if adb_available(adb_bin):
         try:
-            pull_boot_from_device(adb_bin, stock_out, partition=partition)
+            pull_boot_from_device(adb_bin, stock_out, partition=partition, repo_root=REPO_ROOT)
             patch_init_boot(stock_out, boot_img, REPO_ROOT, partition=partition, kmi=effective_kmi)
             if rom_ver:
                 ver_marker.write_text(f"{rom_ver}\n", encoding="utf-8")
@@ -214,6 +222,7 @@ def ensure_patched_boot(
         profile["os"].get("hos_tag", ""),
         stock_out,
         partition=partition,
+        allow_major_fallback=not bool(rom_ver),
     )
     if downloaded and downloaded.is_file():
         patch_init_boot(downloaded, boot_img, REPO_ROOT, partition=partition, kmi=effective_kmi)
@@ -243,7 +252,7 @@ def cmd_flash(
     actual_codename = fb_info["product"]
     dev_meta = find_device_boot(profile, actual_codename)
 
-    slot = fb_info.get("slot") or "a"
+    slot = (fb_info.get("slot") or "a").strip().lstrip("_").lower() or "a"
     partition = detect_flash_partition(adb_bin, fastboot_bin, dev_meta)
     target_part = f"{partition}_{slot}" if slot in ("a", "b") else partition
     boot_img = ensure_patched_boot(
@@ -972,32 +981,62 @@ def cmd_settings(profile: dict[str, Any], codename: str, adb_bin: str, *, dry_ru
 
     ota_patch = REPO_ROOT / "config" / "settings" / "ota-autopatch.sh"
     if ota_patch.is_file():
+        import hashlib
         run_cmd([adb_bin, "push", str(ota_patch), "/data/local/tmp/zz-ota-autopatch.sh"], check=True)
         adb_shell(
             adb_bin,
-            "mkdir -p /data/adb/service.d /data/adb/pocoroot && cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && rm -f /data/local/tmp/zz-ota-autopatch.sh",
+            "mkdir -p /data/adb/service.d /data/adb/pocoroot && "
+            "cp /data/local/tmp/zz-ota-autopatch.sh /data/adb/service.d/zz-ota-autopatch.sh && "
+            "chmod 755 /data/adb/service.d/zz-ota-autopatch.sh && "
+            "rm -f /data/local/tmp/zz-ota-autopatch.sh && "
+            "if ! grep -qs ' waiting$' /dev/pocoroot-ota-watch.health 2>/dev/null && "
+            "[ ! -e /data/adb/pocoroot/swapped_active_to_stock_a ] && "
+            "[ ! -e /data/adb/pocoroot/swapped_active_to_stock_b ]; then "
+            "if [ -r /data/adb/pocoroot/ota_autopatch.pid ]; then "
+            "read -r _opid < /data/adb/pocoroot/ota_autopatch.pid 2>/dev/null || _opid=; "
+            "case \"$_opid\" in ''|*[!0-9]*) ;; *) kill \"$_opid\" 2>/dev/null || true ;; esac; "
+            "fi; "
+            "sh /data/adb/service.d/zz-ota-autopatch.sh >/dev/null 2>&1 || true; "
+            "fi",
             su=True,
         )
         dev_meta = find_device_boot(profile, codename)
         partition = detect_flash_partition(adb_bin, "fastboot", dev_meta)
         boot_dir = Path(profile["_dir"]) / "boots" / codename
         stock_img = boot_dir / f"stock_{partition}.img"
-        rom_ver = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False).strip()
+        raw_rom = adb_shell(adb_bin, "getprop ro.mi.os.version.incremental", check=False)
+        rom_ver = raw_rom.strip() if isinstance(raw_rom, str) else ""
         rom_marker = boot_dir / ".stock_rom_version"
+        if stock_img.is_file() and (not has_boot_magic(stock_img) or is_ksu_patched_image(stock_img)):
+            stock_img.unlink(missing_ok=True)
+            rom_marker.unlink(missing_ok=True)
         if rom_ver and (not stock_img.is_file() or (rom_marker.is_file() and rom_marker.read_text(encoding="utf-8").strip() != rom_ver) or not rom_marker.is_file()):
             try:
-                dl_res = download_stock_boot_from_release(codename, rom_ver, profile["os"]["hos_tag"], stock_img, partition=partition)
+                dl_res = download_stock_boot_from_release(
+                    codename,
+                    rom_ver,
+                    profile["os"]["hos_tag"],
+                    stock_img,
+                    partition=partition,
+                    allow_major_fallback=False,
+                )
                 if dl_res and dl_res.is_file():
                     rom_marker.write_text(rom_ver + "\n", encoding="utf-8")
             except Exception:
                 pass
-        if stock_img.is_file():
+        if stock_img.is_file() and has_boot_magic(stock_img) and not is_ksu_patched_image(stock_img):
+            exp_sha = hashlib.sha256(stock_img.read_bytes()).hexdigest()
             run_cmd([adb_bin, "push", str(stock_img), "/data/local/tmp/stock_init_boot.img"], check=True)
             adb_shell(
                 adb_bin,
+                f"_got=$(sha256sum /data/local/tmp/stock_init_boot.img 2>/dev/null | cut -d' ' -f1); "
+                f"if [ \"$_got\" = \"{exp_sha}\" ]; then "
                 "mv -f /data/local/tmp/stock_init_boot.img /data/adb/pocoroot/stock_init_boot.img && "
+                "chown 0:0 /data/adb/pocoroot/stock_init_boot.img && "
                 "chmod 600 /data/adb/pocoroot/stock_init_boot.img && "
-                "getprop ro.build.fingerprint > /data/adb/pocoroot/stock_init_boot.fp",
+                "getprop ro.build.fingerprint > /data/adb/pocoroot/stock_init_boot.fp && "
+                "sync; "
+                "else rm -f /data/local/tmp/stock_init_boot.img; fi",
                 su=True,
                 check=False,
             )
